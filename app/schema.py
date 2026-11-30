@@ -99,6 +99,7 @@ COLUMN_MIGRATIONS = {
         "entry_type": "VARCHAR(20) DEFAULT 'standard'",
         "transfer_id": "INTEGER",
         "expense_category": "VARCHAR(30) DEFAULT ''",
+        "dasti_by": "VARCHAR(100) DEFAULT ''",
     },
     "used_ink_stock": {
         "entry_type": "VARCHAR(10) DEFAULT 'add'",

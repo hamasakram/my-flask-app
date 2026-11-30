@@ -92,6 +92,7 @@
                 {% endfor %}
             </select>
         </div>
+        {% set dasti_value = "" %}{% include "bank_ledger/_dasti_field.html" %}
         <div class="form-group full-width">
             <label for="notes">Sent To / Particulars</label>
             <textarea id="notes" name="notes" rows="2" placeholder="Supplier name, expense, cheque no., etc."></textarea>
@@ -181,6 +182,8 @@
                     <span class="chip chip-red">Extra Expenses</span>
                     {% elif row.expense_category == 'loading_kharcha' %}
                     <span class="chip chip-blue">Loading Kharcha</span>
+                    {% elif row.expense_category == 'dasti_taken' %}
+                    <span class="chip chip-violet">Dasti · {{ row.dasti_by or '—' }}</span>
                     {% else %}
                     <span class="chip chip-gray">General</span>
                     {% endif %}

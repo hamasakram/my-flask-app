@@ -112,6 +112,7 @@
                         {% if row.expense_category == 'bilty' %}<span class="chip chip-amber">Bilty</span>
                         {% elif row.expense_category == 'extra_expenses' %}<span class="chip chip-red">Extra Expenses</span>
                         {% elif row.expense_category == 'loading_kharcha' %}<span class="chip chip-blue">Loading Kharcha</span>
+                        {% elif row.expense_category == 'dasti_taken' %}<span class="chip chip-violet">Dasti · {{ row.dasti_by or '—' }}</span>
                         {% else %}<span class="chip chip-gray">General</span>{% endif %}
                     </td>
                     {% endif %}

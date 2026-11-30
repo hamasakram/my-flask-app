@@ -33,6 +33,7 @@
                 {% endfor %}
             </select>
         </div>
+        {% set dasti_value = entry.dasti_by %}{% include "bank_ledger/_dasti_field.html" %}
         <div class="form-group full-width">
             <label for="notes">Notes</label>
             <textarea id="notes" name="notes" rows="2">{{ entry.notes or '' }}</textarea>

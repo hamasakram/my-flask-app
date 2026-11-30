@@ -1411,12 +1411,15 @@ class BankLedgerEntry(db.Model):
     CATEGORY_BILTY = "bilty"
     CATEGORY_EXTRA_EXPENSES = "extra_expenses"
     CATEGORY_LOADING_KHARCHA = "loading_kharcha"
+    # Cash taken by hand by a person (e.g. "DASTI TAKEN by SAMI"); the person is in dasti_by.
+    CATEGORY_DASTI = "dasti_taken"
 
     EXPENSE_CATEGORIES = (
         (CATEGORY_GENERAL, "General"),
         (CATEGORY_BILTY, "Bilty"),
         (CATEGORY_EXTRA_EXPENSES, "Extra Expenses"),
         (CATEGORY_LOADING_KHARCHA, "Loading Kharcha"),
+        (CATEGORY_DASTI, "Dasti Taken"),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -1427,6 +1430,7 @@ class BankLedgerEntry(db.Model):
     entry_type = db.Column(db.String(20), nullable=False, default=TYPE_STANDARD)
     transfer_id = db.Column(db.Integer, db.ForeignKey("bank_transfers.id", ondelete="CASCADE"))
     expense_category = db.Column(db.String(30), nullable=False, default="")
+    dasti_by = db.Column(db.String(100), default="")  # who took the Dasti (CATEGORY_DASTI only)
     notes = db.Column(db.Text)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
@@ -1449,6 +1453,8 @@ class BankLedgerEntry(db.Model):
 
     @property
     def expense_category_label(self) -> str:
+        if self.expense_category == self.CATEGORY_DASTI:
+            return f"Dasti Taken by {self.dasti_by}" if self.dasti_by else "Dasti Taken"
         labels = {
             self.CATEGORY_BILTY: "Bilty",
             self.CATEGORY_EXTRA_EXPENSES: "Extra Expenses",

@@ -1,3 +1,4 @@
+import re
 from calendar import monthrange
 from datetime import date, timedelta
 
@@ -18,8 +19,44 @@ def normalize_expense_category(value: str | None) -> str:
         BankLedgerEntry.CATEGORY_BILTY,
         BankLedgerEntry.CATEGORY_EXTRA_EXPENSES,
         BankLedgerEntry.CATEGORY_LOADING_KHARCHA,
+        BankLedgerEntry.CATEGORY_DASTI,
     }
     return cleaned if cleaned in allowed else BankLedgerEntry.CATEGORY_GENERAL
+
+
+DEFAULT_DASTI_NAMES = ("SAMI", "HAMAS")
+
+
+def normalize_dasti_by(category: str, value: str | None) -> str:
+    """Name of the person for a Dasti Taken entry (stored in capitals so SAMI = Sami).
+    Raises ValueError when Dasti is chosen without a name; other categories store ""."""
+    if category != BankLedgerEntry.CATEGORY_DASTI:
+        return ""
+    name = " ".join((value or "").split()).upper()[:100]
+    if not name:
+        raise ValueError("Enter who took the Dasti (e.g. SAMI or HAMAS).")
+    return name
+
+
+def dasti_names() -> list[str]:
+    """Names to offer in the "Taken by" field: SAMI, HAMAS and everyone used before."""
+    used = (
+        db.session.query(BankLedgerEntry.dasti_by)
+        .filter(BankLedgerEntry.expense_category == BankLedgerEntry.CATEGORY_DASTI)
+        .filter(BankLedgerEntry.dasti_by != "")
+        .distinct()
+        .all()
+    )
+    names = list(DEFAULT_DASTI_NAMES)
+    for (name,) in used:
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def dasti_section_key(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-") or "unnamed"
+    return f"dasti_{slug}"
 
 
 def _is_standard_entry(entry: BankLedgerEntry) -> bool:
@@ -39,6 +76,7 @@ def _serialize_rokar_entry(entry: BankLedgerEntry) -> dict:
         "type_label": entry.type_label,
         "category_label": entry.expense_category_label,
         "expense_category": entry.expense_category or "",
+        "dasti_by": entry.dasti_by or "",
     }
 
 
@@ -63,13 +101,33 @@ def _category_sections(transactions: list[dict]) -> dict:
             "total_withdrawals": 0.0,
         },
     }
+    dasti: dict[str, dict] = {}
     for row in transactions:
         category = row.get("expense_category") or ""
-        if category not in sections:
+        if category == BankLedgerEntry.CATEGORY_DASTI:
+            # One section per person: "Dasti Taken by SAMI", "Dasti Taken by HAMAS", ...
+            name = row.get("dasti_by") or ""
+            key = dasti_section_key(name)
+            section = dasti.setdefault(
+                key,
+                {
+                    "label": f"Dasti Taken by {name}" if name else "Dasti Taken",
+                    "transactions": [],
+                    "total_deposits": 0.0,
+                    "total_withdrawals": 0.0,
+                    "is_dasti": True,
+                    "dasti_by": name,
+                },
+            )
+        elif category in sections:
+            section = sections[category]
+        else:
             continue
-        sections[category]["transactions"].append(row)
-        sections[category]["total_deposits"] += row["deposit"]
-        sections[category]["total_withdrawals"] += row["withdrawal"]
+        section["transactions"].append(row)
+        section["total_deposits"] += row["deposit"]
+        section["total_withdrawals"] += row["withdrawal"]
+    for key in sorted(dasti, key=lambda k: dasti[k]["dasti_by"]):
+        sections[key] = dasti[key]
     return sections
 
 
@@ -103,6 +161,10 @@ def rokar_sections(data: dict) -> list[dict]:
     ):
         section = categories.get(key) or {"label": key, "transactions": []}
         sections.append(make(key, section["label"], section["transactions"]))
+    # Dasti Taken: one section per person who took cash this period.
+    for key, section in categories.items():
+        if section.get("is_dasti"):
+            sections.append(make(key, section["label"], section["transactions"]))
     return sections
 
 

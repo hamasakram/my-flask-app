@@ -1,0 +1,54 @@
+{#
+  "Taken by" field for Dasti Taken entries. Shown only when the Category select
+  (#expense_category) is "dasti_taken". Needs `dasti_names` in the context; set
+  `dasti_value` before including to prefill (edit page).
+#}
+<div class="form-group dasti-field" id="dasti-field" hidden>
+    <label for="dasti_by">Dasti taken by</label>
+    <input type="text" id="dasti_by" name="dasti_by" list="dasti-names" maxlength="100"
+           value="{{ dasti_value or '' }}" placeholder="e.g. SAMI" autocomplete="off" autocapitalize="characters">
+    <datalist id="dasti-names">
+        {% for name in dasti_names or [] %}<option value="{{ name }}">{% endfor %}
+    </datalist>
+    <div class="dasti-picks" role="group" aria-label="Quick pick">
+        {% for name in dasti_names or [] %}
+        <button type="button" class="dasti-pick" data-name="{{ name }}">{{ name }}</button>
+        {% endfor %}
+    </div>
+    <small class="dasti-help">Type a new name to add another person — it will be offered next time.</small>
+</div>
+<style>
+.dasti-field input { text-transform: uppercase; }
+.dasti-picks { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+.dasti-pick {
+    padding: 0.3rem 0.8rem; border-radius: 999px; cursor: pointer; font: inherit; font-size: 0.82rem; font-weight: 700;
+    color: var(--tint-violet-text, #5b21b6); background: var(--tint-violet, rgba(124, 58, 237, 0.10));
+    border: 1px solid var(--tint-violet-border, rgba(124, 58, 237, 0.3));
+}
+.dasti-pick.is-on { color: #fff; background: #6d28d9; border-color: #6d28d9; }
+.dasti-help { display: block; margin-top: 0.3rem; color: var(--muted, #64748b); font-size: 0.76rem; }
+</style>
+<script>
+(function () {
+    var field = document.getElementById('dasti-field');
+    var select = document.getElementById('expense_category');
+    if (!field || !select) { return; }
+    var input = document.getElementById('dasti_by');
+    function sync() {
+        var on = select.value === 'dasti_taken';
+        field.hidden = !on;
+        input.required = on;
+        mark();
+    }
+    function mark() {
+        var v = (input.value || '').trim().toUpperCase();
+        field.querySelectorAll('.dasti-pick').forEach(function (b) { b.classList.toggle('is-on', b.dataset.name === v); });
+    }
+    select.addEventListener('change', sync);
+    input.addEventListener('input', mark);
+    field.querySelectorAll('.dasti-pick').forEach(function (b) {
+        b.addEventListener('click', function () { input.value = b.dataset.name; mark(); input.focus(); });
+    });
+    sync();
+})();
+</script>

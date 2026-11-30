@@ -50,7 +50,12 @@ from app.services.companies import (
     get_glue_companies,
     get_ink_companies,
 )
-from app.services.bank_ledger import normalize_expense_category, update_bank_transfer
+from app.services.bank_ledger import (
+    dasti_names,
+    normalize_dasti_by,
+    normalize_expense_category,
+    update_bank_transfer,
+)
 from app.services.inventory import create_ink_type, log_audit
 from app.services.receipt_uploads import apply_receipt_file, delete_receipt_file, save_receipt_upload
 from app.services.sh_manual_ledger import save_client_ledger_lines, save_supplier_ledger_lines
@@ -2165,13 +2170,18 @@ def edit_bank_ledger_entry(entry_id):
             flash("Enter either deposit or withdrawal, not both.", "danger")
             return redirect(url_for("stock_edits.edit_bank_ledger_entry", entry_id=entry_id))
 
+        category = normalize_expense_category(request.form.get("expense_category"))
+        try:
+            dasti_by = normalize_dasti_by(category, request.form.get("dasti_by"))
+        except ValueError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("stock_edits.edit_bank_ledger_entry", entry_id=entry_id))
         entry.entry_date = _parse_date(entry_date)
         entry.deposit = deposit
         entry.withdrawal = withdrawal
         entry.notes = notes or None
-        entry.expense_category = normalize_expense_category(
-            request.form.get("expense_category")
-        )
+        entry.expense_category = category
+        entry.dasti_by = dasti_by
         log_audit(
             current_user.id,
             "UPDATE",
@@ -2188,6 +2198,7 @@ def edit_bank_ledger_entry(entry_id):
         entry=entry,
         cancel_url=url_for("bank_ledger.bank_ledger", bank_id=entry.bank_id),
         expense_categories=BankLedgerEntry.EXPENSE_CATEGORIES,
+        dasti_names=dasti_names(),
     )
 
 

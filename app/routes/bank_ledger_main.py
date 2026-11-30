@@ -13,6 +13,8 @@ from app.services.bank_ledger import (
     get_dashboard_stats,
     get_rokar_day_data,
     get_rokar_month_data,
+    dasti_names,
+    normalize_dasti_by,
     normalize_expense_category,
 )
 from app.services.bank_rokar_pdf import generate_rokar_monthly_pdf, generate_rokar_pdf
@@ -233,13 +235,20 @@ def bank_ledger(bank_id):
             flash("Enter either deposit or withdrawal, not both.", "danger")
             return redirect(url_for("bank_ledger.bank_ledger", bank_id=bank_id))
 
+        category = normalize_expense_category(request.form.get("expense_category"))
+        try:
+            dasti_by = normalize_dasti_by(category, request.form.get("dasti_by"))
+        except ValueError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("bank_ledger.bank_ledger", bank_id=bank_id))
         entry = BankLedgerEntry(
             bank_id=bank.id,
             entry_date=_parse_date(entry_date),
             deposit=deposit,
             withdrawal=withdrawal,
             entry_type=BankLedgerEntry.TYPE_STANDARD,
-            expense_category=normalize_expense_category(request.form.get("expense_category")),
+            expense_category=category,
+            dasti_by=dasti_by,
             notes=notes or None,
             created_by_id=current_user.id,
         )
@@ -266,6 +275,7 @@ def bank_ledger(bank_id):
         current_balance=current_balance,
         other_banks=other_banks,
         expense_categories=BankLedgerEntry.EXPENSE_CATEGORIES,
+        dasti_names=dasti_names(),
     )
 
 
@@ -352,13 +362,20 @@ def rokar():
             return redirect(url_for("bank_ledger.rokar", date=selected_date.isoformat()))
 
         parsed_date = _parse_date(entry_date)
+        category = normalize_expense_category(request.form.get("expense_category"))
+        try:
+            dasti_by = normalize_dasti_by(category, request.form.get("dasti_by"))
+        except ValueError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("bank_ledger.rokar", date=selected_date.isoformat()))
         entry = BankLedgerEntry(
             bank_id=bank.id,
             entry_date=parsed_date,
             deposit=deposit,
             withdrawal=withdrawal,
             entry_type=BankLedgerEntry.TYPE_STANDARD,
-            expense_category=normalize_expense_category(request.form.get("expense_category")),
+            expense_category=category,
+            dasti_by=dasti_by,
             notes=notes or None,
             created_by_id=current_user.id,
         )
@@ -382,6 +399,7 @@ def rokar():
         rokar=rokar_data,
         selected_date=selected_date,
         expense_categories=BankLedgerEntry.EXPENSE_CATEGORIES,
+        dasti_names=dasti_names(),
     )
 
 

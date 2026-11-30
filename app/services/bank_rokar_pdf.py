@@ -216,10 +216,12 @@ def _build_rokar_pdf(data: dict, title: str, subtitle: str, only: str = "", sect
         )
 
     category_sections = data.get("category_sections", {}) if not only else {}
+    dasti_keys = [key for key, sec in category_sections.items() if sec.get("is_dasti")]
     for category_key in (
         BankLedgerEntry.CATEGORY_BILTY,
         BankLedgerEntry.CATEGORY_EXTRA_EXPENSES,
         BankLedgerEntry.CATEGORY_LOADING_KHARCHA,
+        *dasti_keys,
     ):
         section = category_sections.get(category_key)
         if not section or not section["transactions"]:
