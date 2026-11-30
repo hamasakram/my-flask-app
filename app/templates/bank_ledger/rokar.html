@@ -184,6 +184,8 @@
                     <span class="chip chip-blue">Loading Kharcha</span>
                     {% elif row.expense_category == 'dasti_taken' %}
                     <span class="chip chip-violet">Dasti · {{ row.dasti_by or '—' }}</span>
+                    {% elif row.expense_category == 'dasti_returned' %}
+                    <span class="chip chip-green">Dasti returned · {{ row.dasti_by or '—' }}</span>
                     {% else %}
                     <span class="chip chip-gray">General</span>
                     {% endif %}
@@ -228,8 +230,14 @@
     <div class="gk-card-head">
         <h2>{{ section.label }} — {{ selected_date.strftime('%d-%m-%Y') }}</h2>
         <div class="cluster">
+            {% if section.is_dasti %}
+            <span class="chip chip-red">Taken ₨ {{ "{:,.2f}".format(section.total_withdrawals) }}</span>
+            <span class="chip chip-green">Returned ₨ {{ "{:,.2f}".format(section.total_deposits) }}</span>
+            {% if section.still_with >= 0 %}<span class="chip chip-violet">Still with {{ section.dasti_by }} ₨ {{ "{:,.2f}".format(section.still_with) }} (end of day)</span>{% else %}<span class="chip chip-amber">Returned ₨ {{ "{:,.2f}".format(-section.still_with) }} more than taken (end of day)</span>{% endif %}
+            {% else %}
             <span class="chip chip-green">In ₨ {{ "{:,.2f}".format(section.total_deposits) }}</span>
             <span class="chip chip-red">Out ₨ {{ "{:,.2f}".format(section.total_withdrawals) }}</span>
+            {% endif %}
         </div>
     </div>
     <div class="table-scroll gk-table">
@@ -238,8 +246,8 @@
             <tr>
                 <th>Bank</th>
                 <th>Particulars</th>
-                <th class="num">Deposit</th>
-                <th class="num">Withdrawal</th>
+                <th class="num">{{ 'Returned' if section.is_dasti else 'Deposit' }}</th>
+                <th class="num">{{ 'Taken' if section.is_dasti else 'Withdrawal' }}</th>
             </tr>
         </thead>
         <tbody>

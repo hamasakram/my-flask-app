@@ -51,7 +51,10 @@ from app.services.companies import (
     get_ink_companies,
 )
 from app.services.bank_ledger import (
+    check_dasti_amount,
+    dasti_balances,
     dasti_names,
+    dasti_over_return_note,
     normalize_dasti_by,
     normalize_expense_category,
     update_bank_transfer,
@@ -2183,6 +2186,7 @@ def edit_bank_ledger_entry(entry_id):
         category = normalize_expense_category(request.form.get("expense_category"))
         try:
             dasti_by = normalize_dasti_by(category, request.form.get("dasti_by"))
+            check_dasti_amount(category, deposit, withdrawal)
         except ValueError as exc:
             flash(str(exc), "danger")
             return redirect(url_for("stock_edits.edit_bank_ledger_entry", entry_id=entry_id))
@@ -2201,6 +2205,10 @@ def edit_bank_ledger_entry(entry_id):
         )
         db.session.commit()
         flash("Ledger entry updated.", "success")
+        if category == BankLedgerEntry.CATEGORY_DASTI_RETURNED and dasti_by:
+            note = dasti_over_return_note(dasti_by)
+            if note:
+                flash(note, "warning")
         return redirect(url_for("bank_ledger.bank_ledger", bank_id=entry.bank_id))
 
     return render_template(
@@ -2209,6 +2217,7 @@ def edit_bank_ledger_entry(entry_id):
         cancel_url=url_for("bank_ledger.bank_ledger", bank_id=entry.bank_id),
         expense_categories=BankLedgerEntry.EXPENSE_CATEGORIES,
         dasti_names=dasti_names(),
+        dasti_out=dasti_balances(),
     )
 
 

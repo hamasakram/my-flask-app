@@ -13,7 +13,10 @@ from app.services.bank_ledger import (
     get_dashboard_stats,
     get_rokar_day_data,
     get_rokar_month_data,
+    check_dasti_amount,
+    dasti_balances,
     dasti_names,
+    dasti_over_return_note,
     normalize_dasti_by,
     normalize_expense_category,
 )
@@ -238,6 +241,7 @@ def bank_ledger(bank_id):
         category = normalize_expense_category(request.form.get("expense_category"))
         try:
             dasti_by = normalize_dasti_by(category, request.form.get("dasti_by"))
+            check_dasti_amount(category, deposit, withdrawal)
         except ValueError as exc:
             flash(str(exc), "danger")
             return redirect(url_for("bank_ledger.bank_ledger", bank_id=bank_id))
@@ -263,6 +267,7 @@ def bank_ledger(bank_id):
         )
         db.session.commit()
         flash("Ledger entry added.", "success")
+        _flash_dasti_note(category, dasti_by)
         return redirect(url_for("bank_ledger.bank_ledger", bank_id=bank_id))
 
     ledger_rows = get_bank_ledger_rows(bank)
@@ -276,6 +281,7 @@ def bank_ledger(bank_id):
         other_banks=other_banks,
         expense_categories=BankLedgerEntry.EXPENSE_CATEGORIES,
         dasti_names=dasti_names(),
+        dasti_out=dasti_balances(),
     )
 
 
@@ -365,6 +371,7 @@ def rokar():
         category = normalize_expense_category(request.form.get("expense_category"))
         try:
             dasti_by = normalize_dasti_by(category, request.form.get("dasti_by"))
+            check_dasti_amount(category, deposit, withdrawal)
         except ValueError as exc:
             flash(str(exc), "danger")
             return redirect(url_for("bank_ledger.rokar", date=selected_date.isoformat()))
@@ -390,6 +397,7 @@ def rokar():
         )
         db.session.commit()
         flash("Daily rokar entry added.", "success")
+        _flash_dasti_note(category, dasti_by)
         return redirect(url_for("bank_ledger.rokar", date=parsed_date.isoformat()))
 
     rokar_data = get_rokar_day_data(selected_date, banks=all_banks)
@@ -400,6 +408,7 @@ def rokar():
         selected_date=selected_date,
         expense_categories=BankLedgerEntry.EXPENSE_CATEGORIES,
         dasti_names=dasti_names(),
+        dasti_out=dasti_balances(),
     )
 
 
@@ -470,3 +479,11 @@ def rokar_monthly_pdf():
         download_name=filename,
         mimetype="application/pdf",
     )
+
+
+def _flash_dasti_note(category: str, dasti_by: str) -> None:
+    """After a Dasti Returned entry: warn when the person has returned more than was taken."""
+    if category == BankLedgerEntry.CATEGORY_DASTI_RETURNED and dasti_by:
+        note = dasti_over_return_note(dasti_by)
+        if note:
+            flash(note, "warning")

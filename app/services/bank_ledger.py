@@ -20,6 +20,7 @@ def normalize_expense_category(value: str | None) -> str:
         BankLedgerEntry.CATEGORY_EXTRA_EXPENSES,
         BankLedgerEntry.CATEGORY_LOADING_KHARCHA,
         BankLedgerEntry.CATEGORY_DASTI,
+        BankLedgerEntry.CATEGORY_DASTI_RETURNED,
     }
     return cleaned if cleaned in allowed else BankLedgerEntry.CATEGORY_GENERAL
 
@@ -28,21 +29,55 @@ DEFAULT_DASTI_NAMES = ("SAMI", "HAMAS")
 
 
 def normalize_dasti_by(category: str, value: str | None) -> str:
-    """Name of the person for a Dasti Taken entry (stored in capitals so SAMI = Sami).
+    """Name of the person for a Dasti Taken / Dasti Returned entry (stored in capitals so SAMI = Sami).
     Raises ValueError when Dasti is chosen without a name; other categories store ""."""
-    if category != BankLedgerEntry.CATEGORY_DASTI:
+    if category not in BankLedgerEntry.DASTI_CATEGORIES:
         return ""
     name = " ".join((value or "").split()).upper()[:100]
     if not name:
+        if category == BankLedgerEntry.CATEGORY_DASTI_RETURNED:
+            raise ValueError("Enter who returned the Dasti (e.g. SAMI or HAMAS).")
         raise ValueError("Enter who took the Dasti (e.g. SAMI or HAMAS).")
     return name
+
+
+def check_dasti_amount(category: str, deposit: float, withdrawal: float) -> None:
+    """Dasti Taken is money out (Withdrawal); Dasti Returned is money back in (Deposit)."""
+    if category == BankLedgerEntry.CATEGORY_DASTI and deposit > 0:
+        raise ValueError("Dasti Taken is money going out — enter the amount under Withdrawal.")
+    if category == BankLedgerEntry.CATEGORY_DASTI_RETURNED and withdrawal > 0:
+        raise ValueError("Dasti Returned is money coming back — enter the amount under Deposit.")
+
+
+def dasti_balances(as_of: date | None = None) -> dict[str, float]:
+    """How much Dasti each person still has: taken (withdrawals) minus returned (deposits),
+    all dates up to `as_of` (all time when None). Negative = returned more than taken."""
+    query = db.session.query(
+        BankLedgerEntry.dasti_by,
+        db.func.coalesce(db.func.sum(BankLedgerEntry.withdrawal), 0),
+        db.func.coalesce(db.func.sum(BankLedgerEntry.deposit), 0),
+    ).filter(BankLedgerEntry.expense_category.in_(BankLedgerEntry.DASTI_CATEGORIES))
+    if as_of is not None:
+        query = query.filter(BankLedgerEntry.entry_date <= as_of)
+    out = {}
+    for name, taken, returned in query.group_by(BankLedgerEntry.dasti_by).all():
+        out[name or ""] = round(float(taken or 0) - float(returned or 0), 2)
+    return out
+
+
+def dasti_over_return_note(name: str) -> str | None:
+    """Message when a person has now returned more Dasti than was recorded as taken."""
+    balance = dasti_balances().get(name, 0.0)
+    if balance < 0:
+        return f"Note: {name} has now returned Rs {_format_money(-balance)} more Dasti than was recorded as taken."
+    return None
 
 
 def dasti_names() -> list[str]:
     """Names to offer in the "Taken by" field: SAMI, HAMAS and everyone used before."""
     used = (
         db.session.query(BankLedgerEntry.dasti_by)
-        .filter(BankLedgerEntry.expense_category == BankLedgerEntry.CATEGORY_DASTI)
+        .filter(BankLedgerEntry.expense_category.in_(BankLedgerEntry.DASTI_CATEGORIES))
         .filter(BankLedgerEntry.dasti_by != "")
         .distinct()
         .all()
@@ -104,8 +139,9 @@ def _category_sections(transactions: list[dict]) -> dict:
     dasti: dict[str, dict] = {}
     for row in transactions:
         category = row.get("expense_category") or ""
-        if category == BankLedgerEntry.CATEGORY_DASTI:
+        if category in BankLedgerEntry.DASTI_CATEGORIES:
             # One section per person: "Dasti Taken by SAMI", "Dasti Taken by HAMAS", ...
+            # Returns by that person go in the same section (as deposits).
             name = row.get("dasti_by") or ""
             key = dasti_section_key(name)
             section = dasti.setdefault(
@@ -117,6 +153,7 @@ def _category_sections(transactions: list[dict]) -> dict:
                     "total_withdrawals": 0.0,
                     "is_dasti": True,
                     "dasti_by": name,
+                    "still_with": 0.0,
                 },
             )
         elif category in sections:
@@ -165,6 +202,7 @@ def rokar_sections(data: dict) -> list[dict]:
     for key, section in categories.items():
         if section.get("is_dasti"):
             sections.append(make(key, section["label"], section["transactions"]))
+            sections[-1].update(is_dasti=True, dasti_by=section["dasti_by"], still_with=section["still_with"])
     return sections
 
 
@@ -334,6 +372,14 @@ def _build_rokar_report(
         total_closing += closing
         total_opening += opening
 
+    category_sections = _category_sections(transactions)
+    dasti_sections = [section for section in category_sections.values() if section.get("is_dasti")]
+    if dasti_sections:
+        # "Still with SAMI": all Dasti taken minus returned up to the end of this day / month.
+        still_with = dasti_balances(as_of=end_date)
+        for section in dasti_sections:
+            section["still_with"] = still_with.get(section["dasti_by"], 0.0)
+
     return {
         "period_label": period_label,
         "start_date": start_date,
@@ -346,7 +392,7 @@ def _build_rokar_report(
         "total_withdrawals": total_withdrawals,
         "total_closing": total_closing,
         "transaction_count": len(transactions),
-        "category_sections": _category_sections(transactions),
+        "category_sections": category_sections,
         "is_monthly": start_date != end_date,
     }
 

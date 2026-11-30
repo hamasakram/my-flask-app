@@ -1,10 +1,12 @@
 {#
-  "Taken by" field for Dasti Taken entries. Shown only when the Category select
-  (#expense_category) is "dasti_taken". Needs `dasti_names` in the context; set
-  `dasti_value` before including to prefill (edit page).
+  Person field for Dasti entries. Shown only when the Category select (#expense_category) is
+  "dasti_taken" or "dasti_returned". Needs `dasti_names` (and optionally `dasti_out`: name -> amount
+  still with that person) in the context; set `dasti_value` before including to prefill (edit page).
+  Dasti Taken = Withdrawal (money out); Dasti Returned = Deposit (money back) — the amount is moved
+  to the right box when the category is picked.
 #}
 <div class="form-group dasti-field" id="dasti-field" hidden>
-    <label for="dasti_by">Dasti taken by</label>
+    <label for="dasti_by" id="dasti-label">Dasti taken by</label>
     <input type="text" id="dasti_by" name="dasti_by" list="dasti-names" maxlength="100"
            value="{{ dasti_value or '' }}" placeholder="e.g. SAMI" autocomplete="off" autocapitalize="characters">
     <datalist id="dasti-names">
@@ -12,19 +14,23 @@
     </datalist>
     <div class="dasti-picks" role="group" aria-label="Quick pick">
         {% for name in dasti_names or [] %}
-        <button type="button" class="dasti-pick" data-name="{{ name }}">{{ name }}</button>
+        {% set _out = (dasti_out or {}).get(name, 0) %}
+        <button type="button" class="dasti-pick" data-name="{{ name }}">{{ name }}{% if _out %}<span class="dasti-out">{% if _out > 0 %}₨ {{ "{:,.0f}".format(_out) }} out{% else %}₨ {{ "{:,.0f}".format(-_out) }} over-returned{% endif %}</span>{% endif %}</button>
         {% endfor %}
     </div>
-    <small class="dasti-help">Type a new name to add another person — it will be offered next time.</small>
+    <small class="dasti-help" data-for="dasti_taken">Enter the amount under <strong>Withdrawal</strong>. Type a new name to add another person — it will be offered next time.</small>
+    <small class="dasti-help" data-for="dasti_returned" hidden>Enter the amount under <strong>Deposit</strong> (money back into this account). It comes off this person's Dasti only — Extra Expenses are not changed.</small>
 </div>
 <style>
 .dasti-field input { text-transform: uppercase; }
 .dasti-picks { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
 .dasti-pick {
+    display: inline-flex; align-items: baseline; gap: 0.4rem;
     padding: 0.3rem 0.8rem; border-radius: 999px; cursor: pointer; font: inherit; font-size: 0.82rem; font-weight: 700;
     color: var(--tint-violet-text, #5b21b6); background: var(--tint-violet, rgba(124, 58, 237, 0.10));
     border: 1px solid var(--tint-violet-border, rgba(124, 58, 237, 0.3));
 }
+.dasti-out { font-size: 0.72rem; font-weight: 600; opacity: 0.8; }
 .dasti-pick.is-on { color: #fff; background: #6d28d9; border-color: #6d28d9; }
 .dasti-help { display: block; margin-top: 0.3rem; color: var(--muted, #64748b); font-size: 0.76rem; }
 </style>
@@ -34,21 +40,36 @@
     var select = document.getElementById('expense_category');
     if (!field || !select) { return; }
     var input = document.getElementById('dasti_by');
-    function sync() {
-        var on = select.value === 'dasti_taken';
+    var label = document.getElementById('dasti-label');
+    var deposit = document.getElementById('deposit');
+    var withdrawal = document.getElementById('withdrawal');
+    function num(el) { return el ? (parseFloat(el.value) || 0) : 0; }
+    function move(from, to) {
+        // Put a typed amount in the box this Dasti option needs (Taken = Withdrawal, Returned = Deposit).
+        if (from && to && num(from) > 0 && num(to) === 0) { to.value = from.value; from.value = '0'; }
+    }
+    function sync(moveAmount) {
+        var cat = select.value;
+        var on = cat === 'dasti_taken' || cat === 'dasti_returned';
         field.hidden = !on;
         input.required = on;
+        label.textContent = cat === 'dasti_returned' ? 'Dasti returned by' : 'Dasti taken by';
+        field.querySelectorAll('.dasti-help').forEach(function (h) { h.hidden = h.dataset.for !== cat; });
+        if (moveAmount) {
+            if (cat === 'dasti_returned') { move(withdrawal, deposit); }
+            if (cat === 'dasti_taken') { move(deposit, withdrawal); }
+        }
         mark();
     }
     function mark() {
         var v = (input.value || '').trim().toUpperCase();
         field.querySelectorAll('.dasti-pick').forEach(function (b) { b.classList.toggle('is-on', b.dataset.name === v); });
     }
-    select.addEventListener('change', sync);
+    select.addEventListener('change', function () { sync(true); });
     input.addEventListener('input', mark);
     field.querySelectorAll('.dasti-pick').forEach(function (b) {
         b.addEventListener('click', function () { input.value = b.dataset.name; mark(); input.focus(); });
     });
-    sync();
+    sync(false);
 })();
 </script>

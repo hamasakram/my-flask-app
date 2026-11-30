@@ -81,8 +81,14 @@
         <span class="rk-title">{{ sec.label }}</span>
         <span class="chip chip-gray rk-count">{{ sec.count }} {{ 'entry' if sec.count == 1 else 'entries' }}</span>
         <span class="rk-totals">
+            {% if sec.is_dasti %}
+            <span class="chip chip-red">Taken ₨ {{ "{:,.2f}".format(sec.withdrawals) }}</span>
+            <span class="chip chip-green">Returned ₨ {{ "{:,.2f}".format(sec.deposits) }}</span>
+            {% if sec.still_with >= 0 %}<span class="chip chip-violet">Still with {{ sec.dasti_by }} ₨ {{ "{:,.2f}".format(sec.still_with) }}</span>{% else %}<span class="chip chip-amber">Returned ₨ {{ "{:,.2f}".format(-sec.still_with) }} more than taken</span>{% endif %}
+            {% else %}
             <span class="chip chip-green">In ₨ {{ "{:,.2f}".format(sec.deposits) }}</span>
             <span class="chip chip-red">Out ₨ {{ "{:,.2f}".format(sec.withdrawals) }}</span>
+            {% endif %}
         </span>
     </summary>
     <div class="rk-body">
@@ -97,8 +103,8 @@
                     {% if sec.key == 'transactions' %}<th>Category</th>{% endif %}
                     {% if sec.key in ('transactions', 'general') %}<th>Type</th>{% endif %}
                     <th>Sent To / Particulars</th>
-                    <th class="num">Deposit</th>
-                    <th class="num">Withdrawal</th>
+                    <th class="num">{{ 'Returned' if sec.is_dasti else 'Deposit' }}</th>
+                    <th class="num">{{ 'Taken' if sec.is_dasti else 'Withdrawal' }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -113,6 +119,7 @@
                         {% elif row.expense_category == 'extra_expenses' %}<span class="chip chip-red">Extra Expenses</span>
                         {% elif row.expense_category == 'loading_kharcha' %}<span class="chip chip-blue">Loading Kharcha</span>
                         {% elif row.expense_category == 'dasti_taken' %}<span class="chip chip-violet">Dasti · {{ row.dasti_by or '—' }}</span>
+                        {% elif row.expense_category == 'dasti_returned' %}<span class="chip chip-green">Dasti returned · {{ row.dasti_by or '—' }}</span>
                         {% else %}<span class="chip chip-gray">General</span>{% endif %}
                     </td>
                     {% endif %}
@@ -129,10 +136,16 @@
                 </tr>
                 {% endfor %}
                 <tr class="row-total">
-                    <td colspan="{{ 5 if sec.key == 'transactions' else (4 if sec.key == 'general' else 3) }}"><strong>Total — {{ sec.label }}</strong></td>
+                    <td colspan="{{ 6 if sec.key == 'transactions' else (5 if sec.key == 'general' else 4) }}"><strong>Total — {{ sec.label }}</strong></td>
                     <td class="num"><strong>₨ {{ "{:,.2f}".format(sec.deposits) }}</strong></td>
                     <td class="num"><strong>₨ {{ "{:,.2f}".format(sec.withdrawals) }}</strong></td>
                 </tr>
+                {% if sec.is_dasti %}
+                <tr class="row-total">
+                    <td colspan="4"><strong>{% if sec.still_with >= 0 %}Still with {{ sec.dasti_by }} at end of {{ rokar.period_label }}{% else %}{{ sec.dasti_by }} returned more than taken (end of {{ rokar.period_label }}){% endif %}</strong></td>
+                    <td class="num" colspan="2"><strong>₨ {{ "{:,.2f}".format(sec.still_with if sec.still_with >= 0 else -sec.still_with) }}</strong></td>
+                </tr>
+                {% endif %}
             </tbody>
         </table>
         </div>

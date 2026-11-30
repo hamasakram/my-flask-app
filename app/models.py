@@ -1413,6 +1413,10 @@ class BankLedgerEntry(db.Model):
     CATEGORY_LOADING_KHARCHA = "loading_kharcha"
     # Cash taken by hand by a person (e.g. "DASTI TAKEN by SAMI"); the person is in dasti_by.
     CATEGORY_DASTI = "dasti_taken"
+    # Dasti money given back by that person (a deposit). It only reduces that person's Dasti
+    # ("still with SAMI"); Extra Expenses are not touched.
+    CATEGORY_DASTI_RETURNED = "dasti_returned"
+    DASTI_CATEGORIES = (CATEGORY_DASTI, CATEGORY_DASTI_RETURNED)
 
     EXPENSE_CATEGORIES = (
         (CATEGORY_GENERAL, "General"),
@@ -1420,6 +1424,7 @@ class BankLedgerEntry(db.Model):
         (CATEGORY_EXTRA_EXPENSES, "Extra Expenses"),
         (CATEGORY_LOADING_KHARCHA, "Loading Kharcha"),
         (CATEGORY_DASTI, "Dasti Taken"),
+        (CATEGORY_DASTI_RETURNED, "Dasti Returned"),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -1430,7 +1435,7 @@ class BankLedgerEntry(db.Model):
     entry_type = db.Column(db.String(20), nullable=False, default=TYPE_STANDARD)
     transfer_id = db.Column(db.Integer, db.ForeignKey("bank_transfers.id", ondelete="CASCADE"))
     expense_category = db.Column(db.String(30), nullable=False, default="")
-    dasti_by = db.Column(db.String(100), default="")  # who took the Dasti (CATEGORY_DASTI only)
+    dasti_by = db.Column(db.String(100), default="")  # who took / returned the Dasti (DASTI_CATEGORIES only)
     notes = db.Column(db.Text)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
@@ -1455,6 +1460,8 @@ class BankLedgerEntry(db.Model):
     def expense_category_label(self) -> str:
         if self.expense_category == self.CATEGORY_DASTI:
             return f"Dasti Taken by {self.dasti_by}" if self.dasti_by else "Dasti Taken"
+        if self.expense_category == self.CATEGORY_DASTI_RETURNED:
+            return f"Dasti Returned by {self.dasti_by}" if self.dasti_by else "Dasti Returned"
         labels = {
             self.CATEGORY_BILTY: "Bilty",
             self.CATEGORY_EXTRA_EXPENSES: "Extra Expenses",

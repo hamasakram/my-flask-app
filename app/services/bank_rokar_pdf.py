@@ -226,10 +226,7 @@ def _render_rokar_pdf(
 
     if section is not None:
         # One section on its own (chosen from the drop-down on the monthly page).
-        section_title = (
-            f"{section['label']} — Deposits: Rs {_format_money(section['deposits'])} · "
-            f"Withdrawals: Rs {_format_money(section['withdrawals'])}"
-        )
+        section_title = _section_title(section["label"], section["deposits"], section["withdrawals"], section)
         if section["rows"]:
             elements.extend(
                 _build_transaction_table(
@@ -268,10 +265,7 @@ def _render_rokar_pdf(
         if not section or not section["transactions"]:
             continue
         elements.append(Spacer(1, 0.12 * inch))
-        section_title = (
-            f"{section['label']} — Deposits: Rs {_format_money(section['total_deposits'])} · "
-            f"Withdrawals: Rs {_format_money(section['total_withdrawals'])}"
-        )
+        section_title = _section_title(section["label"], section["total_deposits"], section["total_withdrawals"], section)
         elements.extend(
             _build_transaction_table(
                 section["transactions"],
@@ -432,8 +426,7 @@ def _append_index_and_sections(elements, data, index, subtitle_style, cell_style
         elements.append(Spacer(1, 0.16 * inch))
         elements.append(CondPageBreak(1.1 * inch))
         heading = _SectionHeading(
-            f"{_esc(sec['label'])} — Deposits: Rs {_format_money(sec['deposits'])} · "
-            f"Withdrawals: Rs {_format_money(sec['withdrawals'])}{back}",
+            _esc(_section_title(sec["label"], sec["deposits"], sec["withdrawals"], sec)) + back,
             heading_style, sec["key"], f"{sec['label']} ({sec['count']})", record,
         )
         elements.extend(
@@ -447,6 +440,19 @@ def _append_index_and_sections(elements, data, index, subtitle_style, cell_style
     ))
     elements.append(Spacer(1, 0.05 * inch))
     elements.append(_build_balance_table(data, cell_style, bank_cell_style))
+
+
+def _section_title(label: str, deposits: float, withdrawals: float, section: dict) -> str:
+    """Heading of a section table. A person's Dasti section shows taken / returned / still with."""
+    if not section.get("is_dasti"):
+        return f"{label} — Deposits: Rs {_format_money(deposits)} · Withdrawals: Rs {_format_money(withdrawals)}"
+    name = section.get("dasti_by") or "this person"
+    still_with = float(section.get("still_with") or 0)
+    if still_with >= 0:
+        tail = f"Still with {name}: Rs {_format_money(still_with)}"
+    else:
+        tail = f"Returned Rs {_format_money(-still_with)} more than taken"
+    return f"{label} — Taken: Rs {_format_money(withdrawals)} · Returned: Rs {_format_money(deposits)} · {tail}"
 
 
 def _format_bank_account_label(display_name: str) -> str:
