@@ -10,13 +10,14 @@
         <p class="page-subtitle">Month-end summary of credits, debits, and closing balances across all bank accounts</p>
     </div>
     <div class="page-header-actions header-actions">
-        <a href="{{ url_for('bank_ledger.rokar_monthly_pdf', month=selected_month, year=selected_year) }}" class="btn btn-primary" target="_blank">Print Monthly PDF</a>
+        {% set _sec_label = (sections | selectattr('key', 'equalto', show) | map(attribute='label') | first) if show and show != 'balances' else ('Bank Balances' if show == 'balances' else '') %}
+        <a href="{{ url_for('bank_ledger.rokar_monthly_pdf', month=selected_month, year=selected_year, section=show or None) }}" class="btn btn-primary" target="_blank">{% if show %}Print PDF — {{ _sec_label }}{% else %}Print Monthly PDF{% endif %}</a>
         <a href="{{ url_for('bank_ledger.rokar') }}" class="btn btn-secondary">Daily Rokar</a>
         <a href="{{ url_for('bank_ledger.banks') }}" class="btn btn-secondary">Bank Accounts</a>
     </div>
 </div>
 
-<form method="GET" class="toolbar gk-filter">
+<form method="GET" class="toolbar gk-filter rk-toolbar">
     <label for="month" class="gk-filter-label">Month</label>
     <select id="month" name="month" class="gk-month">
         {% for m in range(1, 13) %}
@@ -25,6 +26,14 @@
     </select>
     <label for="year" class="gk-filter-label">Year</label>
     <input type="number" id="year" name="year" class="gk-year" min="2000" max="2100" value="{{ selected_year }}" required>
+    <label for="show" class="gk-filter-label">Show</label>
+    <select id="show" name="show" class="rk-show" onchange="this.form.submit()">
+        <option value="" {% if not show %}selected{% endif %}>All sections</option>
+        {% for sec in sections %}
+        <option value="{{ sec.key }}" {% if show == sec.key %}selected{% endif %}>{{ sec.label }} ({{ sec.count }})</option>
+        {% endfor %}
+        <option value="balances" {% if show == 'balances' %}selected{% endif %}>Bank account balances</option>
+    </select>
     <button type="submit" class="btn btn-secondary">View Month</button>
     <span class="toolbar-spacer"></span>
     <span class="chip chip-blue">{{ rokar.period_label }}</span>
@@ -56,104 +65,97 @@
     {% endif %}
 </div>
 
-<div class="card">
-    <div class="gk-card-head">
-        <h2>Monthly Transactions — {{ rokar.period_label }}</h2>
-    </div>
-    <div class="table-scroll gk-table">
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th class="num">#</th>
-                <th>Date</th>
-                <th>Bank</th>
-                <th>Category</th>
-                <th>Type</th>
-                <th>Sent To / Particulars</th>
-                <th class="num">Deposit</th>
-                <th class="num">Withdrawal</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for row in rokar.transactions %}
-            <tr>
-                <td class="num muted">{{ loop.index }}</td>
-                <td class="gk-date">{{ row.entry.entry_date.strftime('%d-%m-%Y') }}</td>
-                <td class="gk-text gk-bankcell">{{ bank_name(row.bank.display_name) }}</td>
-                <td>
-                    {% if row.expense_category == 'bilty' %}
-                    <span class="chip chip-amber">Bilty</span>
-                    {% elif row.expense_category == 'extra_expenses' %}
-                    <span class="chip chip-red">Extra Expenses</span>
-                    {% elif row.expense_category == 'loading_kharcha' %}
-                    <span class="chip chip-blue">Loading Kharcha</span>
-                    {% else %}
-                    <span class="chip chip-gray">General</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if row.entry.entry_type == 'transfer_in' %}
-                    <span class="chip chip-green">Transfer In</span>
-                    {% elif row.entry.entry_type == 'transfer_out' %}
-                    <span class="chip chip-amber">Transfer Out</span>
-                    {% else %}
-                    <span class="chip chip-gray">Standard</span>
-                    {% endif %}
-                </td>
-                <td class="gk-text">{{ row.particulars }}</td>
-                <td class="num">{% if row.deposit %}<span class="gk-in">₨ {{ "{:,.2f}".format(row.deposit) }}</span>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
-                <td class="num">{% if row.withdrawal %}<span class="gk-out">₨ {{ "{:,.2f}".format(row.withdrawal) }}</span>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
-            </tr>
-            {% else %}
-            <tr><td colspan="8" class="empty"><div class="gk-empty"><strong>No transactions in this month</strong></div></td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    </div>
+{% if not show %}
+<div class="rk-tools">
+    <span class="rk-hint">Tap a section to open it.</span>
+    <button type="button" class="btn btn-sm btn-secondary" data-rk-all="open">Open all</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-rk-all="close">Close all</button>
 </div>
+{% endif %}
 
-{% for key, section in rokar.category_sections.items() %}
-{% if section.transactions %}
-<div class="card">
-    <div class="gk-card-head">
-        <h2>{{ section.label }}</h2>
-        <div class="cluster">
-            <span class="chip chip-green">In ₨ {{ "{:,.2f}".format(section.total_deposits) }}</span>
-            <span class="chip chip-red">Out ₨ {{ "{:,.2f}".format(section.total_withdrawals) }}</span>
+{% for sec in sections %}
+{% if not show or show == sec.key %}
+<details class="card rk-sec{% if not sec.count %} rk-empty{% endif %}" id="sec-{{ sec.key }}" {% if show == sec.key %}open{% endif %}>
+    <summary class="rk-sum">
+        <span class="rk-chev" aria-hidden="true"></span>
+        <span class="rk-title">{{ sec.label }}</span>
+        <span class="chip chip-gray rk-count">{{ sec.count }} {{ 'entry' if sec.count == 1 else 'entries' }}</span>
+        <span class="rk-totals">
+            <span class="chip chip-green">In ₨ {{ "{:,.2f}".format(sec.deposits) }}</span>
+            <span class="chip chip-red">Out ₨ {{ "{:,.2f}".format(sec.withdrawals) }}</span>
+        </span>
+    </summary>
+    <div class="rk-body">
+        {% if sec.rows %}
+        <div class="table-scroll gk-table">
+        <table class="data-table{% if sec.key != 'transactions' %} compact{% endif %}">
+            <thead>
+                <tr>
+                    <th class="num">#</th>
+                    <th>Date</th>
+                    <th>Bank</th>
+                    {% if sec.key == 'transactions' %}<th>Category</th>{% endif %}
+                    {% if sec.key in ('transactions', 'general') %}<th>Type</th>{% endif %}
+                    <th>Sent To / Particulars</th>
+                    <th class="num">Deposit</th>
+                    <th class="num">Withdrawal</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in sec.rows %}
+                <tr>
+                    <td class="num muted">{{ loop.index }}</td>
+                    <td class="gk-date">{{ row.entry.entry_date.strftime('%d-%m-%Y') }}</td>
+                    <td class="gk-text gk-bankcell">{{ bank_name(row.bank.display_name) }}</td>
+                    {% if sec.key == 'transactions' %}
+                    <td>
+                        {% if row.expense_category == 'bilty' %}<span class="chip chip-amber">Bilty</span>
+                        {% elif row.expense_category == 'extra_expenses' %}<span class="chip chip-red">Extra Expenses</span>
+                        {% elif row.expense_category == 'loading_kharcha' %}<span class="chip chip-blue">Loading Kharcha</span>
+                        {% else %}<span class="chip chip-gray">General</span>{% endif %}
+                    </td>
+                    {% endif %}
+                    {% if sec.key in ('transactions', 'general') %}
+                    <td>
+                        {% if row.entry.entry_type == 'transfer_in' %}<span class="chip chip-green">Transfer In</span>
+                        {% elif row.entry.entry_type == 'transfer_out' %}<span class="chip chip-amber">Transfer Out</span>
+                        {% else %}<span class="chip chip-gray">Standard</span>{% endif %}
+                    </td>
+                    {% endif %}
+                    <td class="gk-text">{{ row.particulars }}</td>
+                    <td class="num">{% if row.deposit %}<span class="gk-in">₨ {{ "{:,.2f}".format(row.deposit) }}</span>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
+                    <td class="num">{% if row.withdrawal %}<span class="gk-out">₨ {{ "{:,.2f}".format(row.withdrawal) }}</span>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+                <tr class="row-total">
+                    <td colspan="{{ 5 if sec.key == 'transactions' else (4 if sec.key == 'general' else 3) }}"><strong>Total — {{ sec.label }}</strong></td>
+                    <td class="num"><strong>₨ {{ "{:,.2f}".format(sec.deposits) }}</strong></td>
+                    <td class="num"><strong>₨ {{ "{:,.2f}".format(sec.withdrawals) }}</strong></td>
+                </tr>
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <div class="gk-empty"><strong>No {{ sec.label|lower }} entries in {{ rokar.period_label }}</strong></div>
+        {% endif %}
+        <div class="rk-foot">
+            {% if not show %}<a href="{{ url_for('bank_ledger.rokar_monthly', month=selected_month, year=selected_year, show=sec.key) }}" class="btn btn-sm btn-secondary">Show only this</a>{% endif %}
+            <a href="{{ url_for('bank_ledger.rokar_monthly_pdf', month=selected_month, year=selected_year, section=sec.key) }}" class="btn btn-sm btn-primary" target="_blank">PDF — {{ sec.label }}</a>
         </div>
     </div>
-    <div class="table-scroll gk-table">
-    <table class="data-table compact">
-        <thead>
-            <tr>
-                <th>Date</th>
-                <th>Bank</th>
-                <th>Particulars</th>
-                <th class="num">Deposit</th>
-                <th class="num">Withdrawal</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for row in section.transactions %}
-            <tr>
-                <td class="gk-date">{{ row.entry.entry_date.strftime('%d-%m-%Y') }}</td>
-                <td class="gk-text gk-bankcell">{{ bank_name(row.bank.display_name) }}</td>
-                <td class="gk-text">{{ row.particulars }}</td>
-                <td class="num">{% if row.deposit %}<span class="gk-in">₨ {{ "{:,.2f}".format(row.deposit) }}</span>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
-                <td class="num">{% if row.withdrawal %}<span class="gk-out">₨ {{ "{:,.2f}".format(row.withdrawal) }}</span>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    </div>
-</div>
+</details>
 {% endif %}
 {% endfor %}
 
-<div class="card">
-    <div class="gk-card-head">
-        <h2>Bank Account Balances — {{ rokar.period_label }}</h2>
-    </div>
+{% if not show or show == 'balances' %}
+<details class="card rk-sec" id="sec-balances" {% if show == 'balances' %}open{% endif %}>
+    <summary class="rk-sum">
+        <span class="rk-chev" aria-hidden="true"></span>
+        <span class="rk-title">Bank Account Balances</span>
+        <span class="chip chip-gray rk-count">{{ rokar.bank_balances|length }} accounts</span>
+        <span class="rk-totals"><span class="chip chip-violet">Closing ₨ {{ "{:,.2f}".format(rokar.total_closing) }}</span></span>
+    </summary>
+    <div class="rk-body">
     <div class="table-scroll gk-table">
     <table class="data-table">
         <thead>
@@ -196,5 +198,67 @@
         </tbody>
     </table>
     </div>
-</div>
+    <div class="rk-foot">
+        {% if not show %}<a href="{{ url_for('bank_ledger.rokar_monthly', month=selected_month, year=selected_year, show='balances') }}" class="btn btn-sm btn-secondary">Show only this</a>{% endif %}
+        <a href="{{ url_for('bank_ledger.rokar_monthly_pdf', month=selected_month, year=selected_year, section='balances') }}" class="btn btn-sm btn-primary" target="_blank">PDF — Bank balances</a>
+    </div>
+    </div>
+</details>
+{% endif %}
+
+{% if show %}
+<p class="rk-back"><a href="{{ url_for('bank_ledger.rokar_monthly', month=selected_month, year=selected_year) }}">← Back to all sections</a></p>
+{% endif %}
+
+<style>
+.rk-show { min-width: 13rem; }
+.rk-tools { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.25rem 0 0.75rem; }
+.rk-hint { color: var(--muted, #64748b); font-size: 0.85rem; margin-right: auto; }
+.rk-sec { padding: 0; overflow: hidden; }
+.rk-sum {
+    list-style: none; cursor: pointer; display: flex; align-items: center; flex-wrap: wrap;
+    gap: 0.5rem 0.65rem; padding: 1rem 1.15rem; user-select: none;
+}
+.rk-sum::-webkit-details-marker { display: none; }
+.rk-sum:hover { background: rgba(255, 255, 255, 0.35); }
+.rk-sum:focus-visible { outline: 2px solid #B21E22; outline-offset: -2px; border-radius: inherit; }
+.rk-chev {
+    width: 1.7rem; height: 1.7rem; border-radius: 999px; flex: 0 0 auto; position: relative;
+    background: var(--glass-bg-strong, rgba(255,255,255,0.85)); border: 1px solid var(--glass-border, rgba(255,255,255,0.7));
+}
+.rk-chev::before {
+    content: ""; position: absolute; left: 50%; top: 45%; width: 0.45rem; height: 0.45rem;
+    border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: translate(-50%, -50%) rotate(-45deg); transition: transform 0.15s ease;
+}
+.rk-sec[open] > .rk-sum .rk-chev::before { transform: translate(-50%, -65%) rotate(45deg); }
+.rk-title { font-weight: 700; font-size: 1.05rem; }
+.rk-totals { margin-left: auto; display: inline-flex; gap: 0.4rem; flex-wrap: wrap; }
+.rk-empty .rk-title { color: var(--muted, #64748b); }
+.rk-body { padding: 0 1.15rem 1rem; border-top: 1px solid var(--line, rgba(15, 23, 42, 0.08)); }
+.rk-body .gk-table { margin-top: 0.75rem; }
+.rk-foot { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.rk-back { margin: 0.5rem 0 1rem; }
+@media (max-width: 860px) {
+    .rk-sum { padding: 0.85rem 0.9rem; }
+    .rk-totals { margin-left: 0; width: 100%; padding-left: 2.35rem; }
+    .rk-body { padding: 0 0.75rem 0.85rem; }
+}
+@media print { .rk-tools, .rk-foot, .rk-back { display: none !important; } .rk-sec > .rk-body { display: block !important; } }
+</style>
+<script>
+(function () {
+    document.querySelectorAll('[data-rk-all]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var open = btn.getAttribute('data-rk-all') === 'open';
+            document.querySelectorAll('details.rk-sec').forEach(function (d) { d.open = open; });
+        });
+    });
+    // Opening the page with #sec-bilty etc. opens that drop-down.
+    if (location.hash && location.hash.indexOf('#sec-') === 0) {
+        var target = document.querySelector(location.hash);
+        if (target && target.tagName === 'DETAILS') { target.open = true; }
+    }
+})();
+</script>
 {% endblock %}

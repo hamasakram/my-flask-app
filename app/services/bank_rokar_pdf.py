@@ -10,7 +10,7 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.models import BankLedgerEntry
-from app.services.bank_ledger import _format_money, get_rokar_day_data, get_rokar_month_data
+from app.services.bank_ledger import _format_money, get_rokar_day_data, get_rokar_month_data, rokar_sections
 
 LOGO_PATH = Path(__file__).resolve().parent.parent / "static" / "images" / "rn-colour-logo.png"
 BRAND_RED = colors.HexColor("#B21E22")
@@ -29,19 +29,25 @@ def generate_rokar_pdf(entry_date: date) -> BytesIO:
     )
 
 
-def generate_rokar_monthly_pdf(year: int, month: int) -> BytesIO:
+def generate_rokar_monthly_pdf(year: int, month: int, section: str = "") -> BytesIO:
+    """Monthly Rokar PDF. `section` prints one part only: "transactions", "general", "bilty",
+    "extra_expenses", "loading_kharcha" or "balances"; empty = the full report as before."""
     data = get_rokar_month_data(year, month)
+    subtitle = (
+        f"Period: {data['start_date'].strftime('%d-%b-%Y')} – "
+        f"{data['end_date'].strftime('%d-%b-%Y')}"
+    )
+    if section == "balances":
+        return _build_rokar_pdf(data, "MONTHLY ROKAR ROZNAMCHA", subtitle + " · Bank Account Balances", only="balances")
+    picked = next((s for s in rokar_sections(data) if s["key"] == section), None)
+    if picked is None:
+        return _build_rokar_pdf(data, title="MONTHLY ROKAR ROZNAMCHA", subtitle=subtitle)
     return _build_rokar_pdf(
-        data,
-        title="MONTHLY ROKAR ROZNAMCHA",
-        subtitle=(
-            f"Period: {data['start_date'].strftime('%d-%b-%Y')} – "
-            f"{data['end_date'].strftime('%d-%b-%Y')}"
-        ),
+        data, "MONTHLY ROKAR ROZNAMCHA", f"{subtitle} · {picked['label']}", only=picked["key"], section=picked
     )
 
 
-def _build_rokar_pdf(data: dict, title: str, subtitle: str) -> BytesIO:
+def _build_rokar_pdf(data: dict, title: str, subtitle: str, only: str = "", section: dict | None = None) -> BytesIO:
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
@@ -127,8 +133,13 @@ def _build_rokar_pdf(data: dict, title: str, subtitle: str) -> BytesIO:
     header_right = Table(
         [
             [logo_cell],
-            [Paragraph(f"Transactions: {data['transaction_count']}", meta_style)],
-            [Paragraph(f"Total Balance: Rs {_format_money(data['total_closing'])}", meta_style)],
+            [Paragraph(f"Transactions: {section['count'] if section else data['transaction_count']}", meta_style)],
+            [Paragraph(f"Total Balance: Rs {_format_money(data['total_closing'])}", meta_style)]
+            if not section
+            else [Paragraph(
+                f"In: Rs {_format_money(section['deposits'])} · Out: Rs {_format_money(section['withdrawals'])}",
+                meta_style,
+            )],
         ],
         colWidths=[2.2 * inch],
     )
@@ -175,15 +186,36 @@ def _build_rokar_pdf(data: dict, title: str, subtitle: str) -> BytesIO:
             ]
         )
     )
-    elements.append(summary_table)
-    elements.append(Spacer(1, 0.15 * inch))
+    if not only:
+        elements.append(summary_table)
+        elements.append(Spacer(1, 0.15 * inch))
 
-    txn_title = "Monthly Transactions" if data.get("is_monthly") else "Daily Transactions"
-    elements.extend(
-        _build_transaction_table(data["transactions"], txn_title, cell_style, bank_cell_style, category_cell_style, subtitle_style)
-    )
+    if section is not None:
+        # One section on its own (chosen from the drop-down on the monthly page).
+        section_title = (
+            f"{section['label']} — Deposits: Rs {_format_money(section['deposits'])} · "
+            f"Withdrawals: Rs {_format_money(section['withdrawals'])}"
+        )
+        if section["rows"]:
+            elements.extend(
+                _build_transaction_table(
+                    section["rows"], section_title, cell_style, bank_cell_style, category_cell_style, subtitle_style
+                )
+            )
+        else:
+            elements.append(Paragraph(section_title, subtitle_style))
+            elements.append(Paragraph("No entries in this section for the period.", cell_style))
+        doc.build(elements)
+        buffer.seek(0)
+        return buffer
 
-    category_sections = data.get("category_sections", {})
+    if not only:
+        txn_title = "Monthly Transactions" if data.get("is_monthly") else "Daily Transactions"
+        elements.extend(
+            _build_transaction_table(data["transactions"], txn_title, cell_style, bank_cell_style, category_cell_style, subtitle_style)
+        )
+
+    category_sections = data.get("category_sections", {}) if not only else {}
     for category_key in (
         BankLedgerEntry.CATEGORY_BILTY,
         BankLedgerEntry.CATEGORY_EXTRA_EXPENSES,

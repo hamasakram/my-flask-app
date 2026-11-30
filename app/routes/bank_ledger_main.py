@@ -416,10 +416,20 @@ def rokar_monthly():
 
     all_banks = _all_banks()
     rokar_data = get_rokar_month_data(year, month, banks=all_banks)
+    from app.services.bank_ledger import rokar_sections
+
+    sections = rokar_sections(rokar_data)
+    # ?show=<section> narrows the page (and its PDF) to one part; otherwise every part is a
+    # closed drop-down the user opens as needed.
+    show = (request.args.get("show") or "").strip()
+    if show not in {s["key"] for s in sections} | {"balances"}:
+        show = ""
     return render_template(
         "bank_ledger/rokar_monthly.html",
         banks=all_banks,
         rokar=rokar_data,
+        sections=sections,
+        show=show,
         selected_month=month,
         selected_year=year,
     )
@@ -433,8 +443,9 @@ def rokar_monthly_pdf():
     if month < 1 or month > 12:
         abort(400)
 
-    output = generate_rokar_monthly_pdf(year, month)
-    filename = f"rokar_roznamcha_{year}{month:02d}.pdf"
+    section = (request.args.get("section") or "").strip()
+    output = generate_rokar_monthly_pdf(year, month, section)
+    filename = f"rokar_roznamcha_{year}{month:02d}{('_' + section) if section else ''}.pdf"
     return send_file(
         output,
         as_attachment=False,

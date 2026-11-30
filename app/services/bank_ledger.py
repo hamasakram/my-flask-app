@@ -73,6 +73,39 @@ def _category_sections(transactions: list[dict]) -> dict:
     return sections
 
 
+# Sections of a Rokar period, in display order. Used by the monthly page (one drop-down per
+# section) and the PDF (print one section on its own). "general" = entries without a category.
+ROKAR_SECTION_KEYS = ("transactions", "general", "bilty", "extra_expenses", "loading_kharcha")
+
+
+def rokar_sections(data: dict) -> list[dict]:
+    rows = data.get("transactions", [])
+    categories = data.get("category_sections", {})
+
+    def make(key: str, label: str, items: list[dict]) -> dict:
+        return {
+            "key": key,
+            "label": label,
+            "rows": items,
+            "count": len(items),
+            "deposits": sum(r["deposit"] for r in items),
+            "withdrawals": sum(r["withdrawal"] for r in items),
+        }
+
+    sections = [
+        make("transactions", "All transactions", rows),
+        make("general", "General", [r for r in rows if not r.get("expense_category")]),
+    ]
+    for key in (
+        BankLedgerEntry.CATEGORY_BILTY,
+        BankLedgerEntry.CATEGORY_EXTRA_EXPENSES,
+        BankLedgerEntry.CATEGORY_LOADING_KHARCHA,
+    ):
+        section = categories.get(key) or {"label": key, "transactions": []}
+        sections.append(make(key, section["label"], section["transactions"]))
+    return sections
+
+
 def format_entry_particulars(entry: BankLedgerEntry) -> str:
     if entry.entry_type == BankLedgerEntry.TYPE_TRANSFER_OUT and entry.counterparty_bank:
         parts = [f"Transfer to {entry.counterparty_bank.display_name}"]
