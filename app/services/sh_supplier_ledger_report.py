@@ -39,6 +39,7 @@ from app.models import (
 )
 from app.services.sh_bank import filter_by_ledger_bank, get_all_banks, get_ledger_bank_id
 from app.services.sh_client_ledger_report import _format_money, _qty_size_text
+from app.services.sh_combined_payments import KIND_SUPPLIER, combined_days, payment_runs
 from app.services.sh_ledger_sync import (
     ENTRY_PAYMENT,
     _entry_kind,
@@ -200,6 +201,101 @@ def _payment_details(
     }
 
 
+def _has_proof(details: dict) -> bool:
+    """A payment has proof when its screenshot is on file; a combined payment when every part's is."""
+    if "part_count" in details:
+        return details["proof_count"] == details["part_count"]
+    return bool(details["proof"])
+
+
+def _unique(values) -> list:
+    return list(dict.fromkeys(value for value in values if value))
+
+
+def _combined_payment_row(run: list) -> dict:
+    """One row for same-day payments the owner combined: amount = sum, balance = last part's.
+
+    No bank names (the PDF never names a bank; the screen lists the parts with their banks)."""
+    first, last = run[0], run[-1]
+    details = [row["payment"] for row in run]
+    proof_count = sum(1 for item in details if item["proof"])
+    if proof_count == len(run):
+        proof_text = "Screenshots on file"
+    elif proof_count:
+        proof_text = f"{proof_count} of {len(run)} uploaded"
+    else:
+        proof_text = "Not uploaded"
+    bank_refs = [item["reference"] for item in details if item["reference"]]
+    reference = (
+        "Bank ledger " + ", ".join(ref.replace("Bank ledger ", "", 1) for ref in bank_refs)
+        if bank_refs else ""
+    )
+    notes = _unique(item["note"] for item in details)
+    parts_text = " + ".join(
+        f"{item['reference'] or 'Manual payment ' + (row['number'] or '')}: "
+        f"{_format_money(row['debit'], blank_if_zero=False)}"
+        for row, item in zip(run, details)
+    )
+    narration = " — ".join(
+        [f"Combined payment ({len(run)} parts)", parts_text]
+        + (["; ".join(notes)] if notes else [])
+        + [f"Proof: {proof_text[0].lower() + proof_text[1:]}"]
+    )
+    payment = {
+        "method": " + ".join(_unique(item["method"] for item in details)),
+        "method_plain": " + ".join(_unique(item["method_plain"] for item in details)),
+        "bank_name": " + ".join(_unique(item["bank_name"] for item in details)),
+        "reference": reference,
+        "note": "; ".join(notes),
+        "proof": None,
+        "proofs": [item["proof"] for item in details],
+        "proof_count": proof_count,
+        "part_count": len(run),
+        "proof_text": proof_text,
+        "narration": narration,
+        "narration_plain": narration,
+    }
+    return {
+        "date": first["date"],
+        "type": "+".join(_unique(row["type"] for row in run)),
+        "number": " + ".join(row["number"] or "—" for row in run),
+        "extra": "",
+        "narration": narration,
+        "pdf_narration": narration,
+        "debit": sum(row["debit"] for row in run),
+        "credit": 0.0,
+        "is_payment": True,
+        "payment": payment,
+        "entry_id": None,
+        "bank_entry_id": None,
+        "bank_id": None,
+        "bank_name": " + ".join(_unique(row["bank_name"] for row in run)),
+        "balance": last["balance"],
+        "balance_type": last["balance_type"],
+        "is_opening": False,
+        "combined_parts": run,
+        "combined_day": first["date"],
+    }
+
+
+def _merge_combined_payments(timeline: list, supplier_id: int, combined: set) -> list:
+    """Show each combined day's consecutive payment rows as one row; mark the first row of other
+    runs of 2+ same-day payments with ``can_combine`` (the screen's "Combine" button)."""
+    merged = []
+    runs = payment_runs(
+        timeline, lambda _row: supplier_id, lambda row: row["date"], lambda row: bool(row.get("is_payment"))
+    )
+    for run in runs:
+        if len(run) < 2:
+            merged.extend(run)
+        elif (supplier_id, run[0]["date"]) in combined:
+            merged.append(_combined_payment_row(run))
+        else:
+            merged.append({**run[0], "can_combine": run[0]["date"]})
+            merged.extend(run[1:])
+    return merged
+
+
 def build_supplier_ledger_timeline(
     supplier_id: int,
     date_from: Optional[date] = None,
@@ -311,6 +407,10 @@ def build_supplier_ledger_timeline(
     if not filtered and not (date_from or date_to):
         closing_balance, closing_type = supplier_account_balance_from(entries)
 
+    # Same-day payments the owner combined -> one payment row (display only; totals unchanged).
+    timeline = _merge_combined_payments(timeline, supplier.id, combined_days(KIND_SUPPLIER, supplier.id))
+    payments = [row for row in timeline if row.get("is_payment")]
+
     # Screen only (combined view): each bank's own balance at the end of the period; together
     # they make up the closing balance above.
     bank_breakdown = []
@@ -341,7 +441,7 @@ def build_supplier_ledger_timeline(
         "total_credit": total_credit,    # purchased
         "purchase_count": sum(1 for row in filtered if not row["is_payment"]),
         "payment_count": len(payments),
-        "proof_count": sum(1 for row in payments if row["payment"]["proof"]),
+        "proof_count": sum(1 for row in payments if _has_proof(row["payment"])),
         "payments": payments,
         "rows": timeline,
     }
@@ -460,7 +560,7 @@ def generate_complete_supplier_ledger_pdf(report: dict) -> BytesIO:
     for index, row in enumerate(report["rows"], start=1):
         data.append([
             Paragraph(row["date"].strftime("%d-%b-%y"), cell),
-            Paragraph(row["type"] or "—", cell),
+            Paragraph((row["type"] or "—").replace("+", "+ "), cell),  # "BP+PY" wraps after the +
             Paragraph(escape(row["number"] or "—"), cell),
             Paragraph(escape(row["extra"] or "—"), cell),
             Paragraph(escape(row.get("pdf_narration") or row["narration"]),
@@ -507,7 +607,7 @@ def generate_complete_supplier_ledger_pdf(report: dict) -> BytesIO:
             Paragraph(escape(" · ".join(x for x in (row["number"], details["reference"]) if x)), cell),
             Paragraph(escape(details["method_plain"]), cell),
             Paragraph(escape(details["note"] or "—"), cell),
-            Paragraph("Screenshot on file" if details["proof"] else "Not uploaded", cell),
+            Paragraph(details.get("proof_text") or ("Screenshot on file" if details["proof"] else "Not uploaded"), cell),
             Paragraph(_format_money(row["debit"], blank_if_zero=False), cell_right_bold),
             Paragraph(format_supplier_balance(row["balance"], row["balance_type"]), cell_right),
         ])

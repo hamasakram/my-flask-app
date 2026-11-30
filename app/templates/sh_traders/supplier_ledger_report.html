@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
+{% from "sh_traders/_combine_payment.html" import combine_button, combine_styles with context %}
 {% block title %}Supplier Ledger Complete - SH Traders{% endblock %}
 
 {% macro money(v) -%}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(v or 0) }}{%- endmacro %}
@@ -30,6 +31,7 @@
 .sl-breakdown { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--muted); }
 .sl-breakdown .chip { font-variant-numeric: tabular-nums; }
 </style>
+{{ combine_styles() }}
 
 {{ sh_page_header('Supplier Ledger Complete', 'Full supplier account — every purchase and every payment with running balance. Print for any date range or the full history.') }}
 {{ sh_bank_selector(banks, current_bank) }}
@@ -179,7 +181,11 @@
                     {% endif %}
                     <td class="nowrap">{{ row.date.strftime('%d-%b-%y') }}</td>
                     {% if combined %}
+                    {% if row.combined_parts %}
+                    <td class="sl-bank">{% for part_bank in row.combined_parts|map(attribute='bank_name')|unique %}<span class="chip chip-blue sl-bank-chip" title="{{ part_bank }}">{{ part_bank.split(' — ', 1)[0] or '—' }}</span> {% endfor %}</td>
+                    {% else %}
                     <td class="sl-bank">{% if row.bank_name %}<span class="chip chip-blue sl-bank-chip" title="{{ row.bank_name }}">{{ row.bank_name.split(' — ', 1)[0] }}</span>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
+                    {% endif %}
                     {% endif %}
                     <td>{% if row.type %}<span class="chip chip-gray sh-type-pill">{{ row.type }}</span>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="sh-ref">{{ row.number or '—' }}</td>
@@ -189,6 +195,38 @@
                         {% if row.payment and row.payment.proof %}
                         · <a href="{{ url_for('sh_main.view_payment_screenshot', record_id=row.payment.proof.id) }}" target="_blank">View proof</a>
                         {% endif %}
+                        {%- if row.combined_parts %}
+                        <ul class="cp-parts">
+                            {% for part in row.combined_parts %}
+                            <li>
+                                {% if combined %}<span class="chip chip-blue sl-bank-chip" title="{{ part.bank_name }}">{{ part.bank_name.split(' — ', 1)[0] or '—' }}</span>{% endif %}
+                                <span class="chip chip-gray sh-type-pill">{{ part.type }}</span>
+                                <span class="sh-ref">{{ part.number }}</span>
+                                {% if part.payment.reference %}<small class="field-note">{{ part.payment.reference }}</small>{% endif %}
+                                <strong>{{ money(part.debit) }}</strong>
+                                {% if part.payment.proof %}<a href="{{ url_for('sh_main.view_payment_screenshot', record_id=part.payment.proof.id) }}" target="_blank">View proof</a>{% else %}<span class="field-note">no proof</span>{% endif %}
+                                {% if can_delete and part.entry_id %}
+                                {% set amount_text = 'Rs ' ~ '{:,.2f}'.format(part.debit) %}
+                                {% if part.bank_entry_id %}
+                                <form method="POST" action="{{ url_for('stock_deletes.delete_sh_ledger', entry_id=part.bank_entry_id) }}" class="inline-action-form"
+                                      onsubmit="return confirm({{ ('Delete bank payment ' ~ (part.number or '') ~ ' (' ~ amount_text ~ ')?\n\nIt comes from the Bank Payments Ledger, so the bank entry is deleted too: it will be removed from the bank ledger and from this supplier ledger.')|tojson|forceescape }});">
+                                {% else %}
+                                <form method="POST" action="{{ url_for('stock_deletes.delete_sh_supplier_ledger', entry_id=part.entry_id) }}" class="inline-action-form"
+                                      onsubmit="return confirm({{ ('Delete payment ' ~ (part.number or '') ~ ' (' ~ amount_text ~ ') from ' ~ preview.supplier.name ~ '\'s ledger?')|tojson|forceescape }});">
+                                {% endif %}
+                                    <input type="hidden" name="next" value="{{ request.full_path }}">
+                                    <button type="submit" class="sh-del-btn" title="Delete this part" aria-label="Delete {{ part.type }} {{ part.number }}">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z"/></svg>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {{ combine_button('supplier', preview.supplier.id, row.combined_day, combined=True) }}
+                        {%- elif row.can_combine %}
+                        {{ combine_button('supplier', preview.supplier.id, row.can_combine) }}
+                        {%- endif %}
                     </td>
                     <td class="num sh-cr">{% if row.debit %}{{ money(row.debit) }}{% endif %}</td>
                     <td class="num sh-dr">{% if row.credit %}{{ money(row.credit) }}{% endif %}</td>
@@ -234,10 +272,17 @@
                     <td>{{ loop.index }}</td>
                     <td class="nowrap">{{ row.date.strftime('%d-%b-%y') }}</td>
                     <td class="nowrap"><strong class="sh-ref">{{ row.number }}</strong>{% if row.payment.reference %}<br><small class="field-note">{{ row.payment.reference }}</small>{% endif %}</td>
+                    {% if row.combined_parts %}
+                    <td>{{ row.combined_parts|map(attribute='payment')|map(attribute='bank_name')|select|unique|join(' + ') or row.payment.method }}{% if row.combined_parts|map(attribute='payment')|rejectattr('bank_name')|list %} <small class="field-note">+ manual payment</small>{% endif %}</td>
+                    {% else %}
                     <td>{{ row.payment.bank_name or row.payment.method }}{% if combined and not row.payment.bank_name and row.bank_name %}<small class="field-note sl-bank sl-bank-note">recorded under {{ row.bank_name }}</small>{% endif %}</td>
+                    {% endif %}
                     <td class="wrap">{{ row.payment.note or '—' }}</td>
                     <td>
-                        {% if row.payment.proof %}
+                        {% if row.combined_parts %}
+                        <span class="chip {{ 'chip-green' if row.payment.proof_count == row.payment.part_count else ('chip-amber' if row.payment.proof_count else 'chip-gray') }}">{{ row.payment.proof_text }}</span>
+                        {% for proof in row.payment.proofs if proof %}<a href="{{ url_for('sh_main.view_payment_screenshot', record_id=proof.id) }}" target="_blank" class="chip chip-green">Screenshot ✓</a>{% endfor %}
+                        {% elif row.payment.proof %}
                         <a href="{{ url_for('sh_main.view_payment_screenshot', record_id=row.payment.proof.id) }}" target="_blank" class="chip chip-green">Screenshot ✓</a>
                         {% else %}
                         <span class="chip chip-gray">Not uploaded</span>

@@ -1,0 +1,35 @@
+{#
+  Combine / Separate button for same-day payments in the party ledgers (supplier + client).
+  Import:  {% from "sh_traders/_combine_payment.html" import combine_button with context %}
+  Use:     {{ combine_button("supplier", supplier_id, entry_date, combined=False) }}
+  combined=False -> "Combine into one payment"; combined=True -> "Separate". Editors only; hidden in print.
+  Returns to the same page (request.full_path, so ?bank= and filters are kept).
+#}
+{% macro combine_button(kind, party_id, day, combined=False) -%}
+{% if current_user.can_edit() %}
+<form method="POST" action="{{ url_for('sh_main.separate_payments' if combined else 'sh_main.combine_payments') }}" class="inline-action-form cp-form">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="party_id" value="{{ party_id }}">
+    <input type="hidden" name="date" value="{{ day.isoformat() }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    {% if combined %}
+    <button type="submit" class="btn btn-sm btn-secondary cp-btn" title="Show these payments as separate rows again">Separate</button>
+    {% else %}
+    <button type="submit" class="btn btn-sm btn-primary cp-btn" title="Show the payments on {{ day.strftime('%d-%m-%Y') }} as one payment in this ledger and its PDFs">Combine into one payment</button>
+    {% endif %}
+</form>
+{% endif %}
+{%- endmacro %}
+
+{# Include once per page that uses combine_button. #}
+{% macro combine_styles() -%}
+<style>
+.cp-form { display: inline-flex; margin: 0.15rem 0 0; }
+.cp-btn { white-space: nowrap; font-size: 0.74rem; padding: 0.22rem 0.6rem; }
+.cp-parts { margin: 0.3rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.2rem; font-size: 0.8rem; }
+.cp-parts li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.cp-tag { display: inline-block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.02em; padding: 0.08rem 0.45rem; border-radius: 999px;
+          color: var(--tint-violet-text, #5b21b6); background: var(--tint-violet, rgba(124, 58, 237, 0.10)); border: 1px solid var(--tint-violet-border, rgba(124, 58, 237, 0.3)); }
+@media print { .cp-form { display: none !important; } }
+</style>
+{%- endmacro %}

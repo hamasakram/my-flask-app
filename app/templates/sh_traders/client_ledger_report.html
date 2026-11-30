@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
+{% from "sh_traders/_combine_payment.html" import combine_button, combine_styles with context %}
 {% block title %}Ledger Report Complete - SH Traders{% endblock %}
 
 {#- Which bank account an entry went through (screen only; never in the PDF). -#}
@@ -15,6 +16,7 @@
 .sh-bank-chip { font-size: 0.7rem; padding: 0.1rem 0.5rem; white-space: nowrap; }
 @media print { .sh-col-bank, .sh-scope-note { display: none !important; } }
 </style>
+{{ combine_styles() }}
 {{ sh_page_header('Ledger Report Complete', 'Traditional client ledger with debit, credit, and running balance — print for any date range or full history') }}
 {{ sh_bank_selector(banks, current_bank) }}
 {% include "sh_traders/_ledger_bank_filter.html" %}
@@ -97,8 +99,27 @@
                     <td>{% if row.type %}<span class="chip chip-gray sh-type-pill">{{ row.type }}</span>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="sh-ref">{{ row.number or '—' }}</td>
                     <td class="nowrap">{{ row.extra or '—' }}</td>
+                    {% if row.is_combined %}
+                    {#- Same-day payments (from any banks) the owner combined: one row, parts listed. -#}
+                    <td class="sh-col-bank">{% for part in row.parts %}{{ bank_chip(bank_names, part.bank_id) }} {% endfor %}</td>
+                    <td class="wrap">
+                        <strong>Combined payment</strong> ({{ row.parts|length }} parts) <span class="cp-tag">Combined</span>
+                        <ul class="cp-parts">
+                            {% for part in row.parts %}
+                            <li>
+                                {{ bank_chip(bank_names, part.bank_id) }}
+                                <span class="sh-ref">{{ part.number }}</span>
+                                <span><span class="sh-cur">₨</span>{{ "{:,.2f}".format(part.credit) }}</span>
+                                <span class="muted">{{ part.narration }}</span>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {{ combine_button('client', preview.client.id, row.date, combined=True) }}
+                    </td>
+                    {% else %}
                     <td class="sh-col-bank">{% if not row.is_opening %}{{ bank_chip(bank_names, row.bank_id) }}{% endif %}</td>
-                    <td class="wrap">{{ row.narration }}</td>
+                    <td class="wrap">{{ row.narration }}{% if row.combine_start and current_user.can_edit() %}<br>{{ combine_button('client', preview.client.id, row.date) }}{% endif %}</td>
+                    {% endif %}
                     <td class="num sh-dr">{% if row.debit %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(row.debit) }}{% endif %}</td>
                     <td class="num sh-cr">{% if row.credit %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(row.credit) }}{% endif %}</td>
                     <td class="num sh-bal">

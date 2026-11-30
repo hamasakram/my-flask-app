@@ -226,6 +226,11 @@ def group_client_ledger_by_party(
     for row in invoice_query.order_by(ShSaleInvoice.invoice_date.asc(), ShSaleInvoice.id.asc()):
         invoices_by_party.setdefault(row.sold_to_client_id, []).append(row)
 
+    # Same-day payments the owner combined show as one row (display only; totals unchanged).
+    from app.services.sh_client_combined import client_combined_days, merge_client_ledger_rows
+
+    combined = client_combined_days(party_id)
+
     grouped = []
     for party in parties:
         entries = entries_by_party.get(party.id, [])
@@ -237,7 +242,8 @@ def group_client_ledger_by_party(
         else:
             summary = _summarize_client_party_all_banks(entries, invoices)
             entries = client_rows_with_running_balance(entries)
-        grouped.append({"party": party, "entries": entries, **summary})
+        entries, combine_starts = merge_client_ledger_rows(entries, combined)
+        grouped.append({"party": party, "entries": entries, "combine_starts": combine_starts, **summary})
     return grouped
 
 
@@ -288,10 +294,15 @@ def group_supplier_ledger_by_party(
     if not parties:
         return []
 
+    from app.services.sh_combined_payments import KIND_SUPPLIER, combined_days
+    from app.services.sh_supplier_combined import merge_supplier_rows
+
     combined = get_ledger_bank_id() is None
     entries_by_party: dict[int, list] = {}
     for entry in supplier_view_entries(party_id or None):
         entries_by_party.setdefault(entry.supplier_company_id, []).append(entry)
+    # Days the owner chose to show as one payment ("Combine into one payment").
+    combined_payment_days = combined_days(KIND_SUPPLIER, party_id or None)
 
     grouped = []
     for party in parties:
@@ -301,7 +312,11 @@ def group_supplier_ledger_by_party(
         summary = _summarize_supplier_party(entries)
         if combined:
             entries = supplier_combined_rows(entries)
-        grouped.append({"party": party, "entries": entries, "combined": combined, **summary})
+        entries, combine_starts = merge_supplier_rows(entries, party.id, combined_payment_days)
+        grouped.append({
+            "party": party, "entries": entries, "combined": combined,
+            "combine_starts": combine_starts, **summary,
+        })
     return grouped
 
 

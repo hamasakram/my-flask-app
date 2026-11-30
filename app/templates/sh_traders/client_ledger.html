@@ -2,6 +2,7 @@
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
 {% from "sh_traders/invoice_line_fields.html" import invoice_line_row, invoice_line_script, party_balance_script %}
+{% from "sh_traders/_combine_payment.html" import combine_button, combine_styles with context %}
 {% block title %}Client Ledger - SH Traders{% endblock %}
 
 {#- Which bank account an entry went through (screen only; never in the PDFs). -#}
@@ -18,6 +19,7 @@
 .sh-save-bank { margin: -0.35rem 0 0.9rem; }
 @media print { .sh-col-bank, .sh-scope-note { display: none !important; } }
 </style>
+{{ combine_styles() }}
 {{ sh_page_header('Client Ledger', 'Client-wise sales, payments received, and remaining balance') }}
 {{ sh_bank_selector(banks, current_bank) }}
 {% include "sh_traders/_ledger_bank_filter.html" %}
@@ -179,6 +181,42 @@
         </thead>
         <tbody>
             {% for entry in block.entries %}
+            {% if entry.is_combined %}
+            {#- Same-day payments (from any banks) the owner combined: one row, parts listed. -#}
+            <tr class="cp-row">
+                <td class="nowrap">{{ entry.entry_date.strftime('%d-%m-%Y') }}</td>
+                <td class="sh-ref">{{ entry.reference_number }}</td>
+                <td><span class="chip chip-green">Payment</span> <span class="cp-tag">Combined</span></td>
+                <td class="sh-col-bank">{% for part in entry.parts %}{{ bank_chip(bank_names, part.bank_id) }} {% endfor %}</td>
+                <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(entry.total_amount) }}</td>
+                <td class="num sh-bal"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(entry.current_balance) }}<span class="sh-drcr sh-drcr-{{ entry.current_balance_type|lower }}">{{ entry.current_balance_type }}</span></td>
+                <td class="wrap">
+                    One payment of {{ entry.parts|length }} parts:
+                    <ul class="cp-parts">
+                        {% for part in entry.parts %}
+                        <li>
+                            {{ bank_chip(bank_names, part.bank_id) }}
+                            <span class="sh-ref">{{ part.reference_number }}</span>
+                            <span><span class="sh-cur">₨</span>{{ "{:,.0f}".format(part.total_amount) }}</span>
+                            {% if part.notes %}<span class="muted">{{ part.notes }}</span>{% endif %}
+                            {% if current_user.can_edit() and not part.source_bank_ledger_id %}
+                            <a href="{{ url_for('stock_edits.edit_sh_client_ledger', entry_id=part.id, next=request.full_path) }}" class="btn btn-sm btn-secondary">Edit</a>
+                            <form method="POST" action="{{ url_for('stock_deletes.delete_sh_client_ledger', entry_id=part.id) }}" class="inline-action-form" onsubmit="return confirm('Delete this record permanently?');">
+                                <input type="hidden" name="next" value="{{ request.full_path }}">
+                                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                            </form>
+                            {% elif current_user.can_edit() %}
+                            <span class="chip chip-blue">Via Bank Ledger</span>
+                            {% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </td>
+                {% if current_user.can_edit() %}
+                <td class="table-actions">{{ combine_button('client', block.party.id, entry.entry_date, combined=True) }}</td>
+                {% endif %}
+            </tr>
+            {% else %}
             <tr>
                 <td class="nowrap">{{ entry.entry_date.strftime('%d-%m-%Y') }}</td>
                 <td class="sh-ref">{{ entry.reference_number }}</td>
@@ -201,11 +239,13 @@
                         <input type="hidden" name="next" value="{{ request.full_path }}">
                         <button type="submit" class="btn btn-sm btn-danger">Delete</button>
                     </form>
+                    {% if entry.id in block.combine_starts %}{{ combine_button('client', block.party.id, entry.entry_date) }}{% endif %}
                 </td>
                 {% elif current_user.can_edit() %}
-                <td class="sh-col-actions"><span class="chip chip-blue">Via Bank Ledger</span></td>
+                <td class="sh-col-actions"><span class="chip chip-blue">Via Bank Ledger</span>{% if entry.id in block.combine_starts %} {{ combine_button('client', block.party.id, entry.entry_date) }}{% endif %}</td>
                 {% endif %}
             </tr>
+            {% endif %}
             {% else %}
             <tr><td colspan="{{ 8 if current_user.can_edit() else 7 }}" class="empty">No ledger entries for this party yet</td></tr>
             {% endfor %}

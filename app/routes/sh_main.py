@@ -1048,6 +1048,65 @@ def _supplier_pdf_name(supplier_name: str | None = None) -> str:
     return "_".join(parts) + ".pdf"
 
 
+def _combined_payment_args():
+    """kind, party, date and the page to return to, from a Combine / Separate form."""
+    from app.services.sh_combined_payments import KIND_SUPPLIER, KINDS
+
+    kind = (request.form.get("kind") or "").strip()
+    party_id = request.form.get("party_id", type=int)
+    target = (request.form.get("next") or "").strip()
+    if not (target.startswith("/") and not target.startswith("//") and "\\" not in target):
+        target = url_for("sh_main.supplier_ledger" if kind == KIND_SUPPLIER else "sh_main.client_ledger")
+    if kind not in KINDS or not party_id:
+        abort(400)
+    model = ShSupplierCompany if kind == KIND_SUPPLIER else ShClientCompany
+    party = db.session.get(model, party_id)
+    if party is None:
+        abort(404)
+    try:
+        pay_date = _parse_date((request.form.get("date") or "").strip())
+    except ValueError:
+        abort(400)
+    return kind, party, pay_date, target
+
+
+@sh_main_bp.route("/combined-payments/combine", methods=["POST"])
+@login_required
+def combine_payments():
+    """Show a party's payments on one date (from any banks) as ONE payment in its ledgers."""
+    require_edit_access()
+    from app.services.sh_combined_payments import combine_day
+
+    kind, party, pay_date, target = _combined_payment_args()
+    record = combine_day(kind, party.id, pay_date, current_user.id)
+    log_audit(
+        current_user.id, "CREATE", "ShCombinedPayment", record.id,
+        f"Combined {kind} payments: {party.name} on {pay_date.isoformat()}",
+    )
+    db.session.commit()
+    flash(f"{party.name}: payments on {pay_date.strftime('%d-%m-%Y')} now show as one payment.", "success")
+    return redirect(target)
+
+
+@sh_main_bp.route("/combined-payments/separate", methods=["POST"])
+@login_required
+def separate_payments():
+    """Undo Combine: show the party's payments on that date separately again."""
+    require_edit_access()
+    from app.services.sh_combined_payments import separate_day
+
+    kind, party, pay_date, target = _combined_payment_args()
+    record = separate_day(kind, party.id, pay_date)
+    if record is not None:
+        log_audit(
+            current_user.id, "DELETE", "ShCombinedPayment", record.id,
+            f"Separated {kind} payments: {party.name} on {pay_date.isoformat()}",
+        )
+    db.session.commit()
+    flash(f"{party.name}: payments on {pay_date.strftime('%d-%m-%Y')} show separately again.", "success")
+    return redirect(target)
+
+
 @sh_main_bp.route("/supplier-ledger/pdf")
 @login_required
 def supplier_ledger_pdf():

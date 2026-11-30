@@ -979,6 +979,26 @@ class ShLedgerEntry(db.Model):
     created_by = db.relationship("User", foreign_keys=[created_by_id])
 
 
+class ShCombinedPayment(db.Model):
+    """A party's payments on one date shown as ONE payment in the party ledgers (pages + PDFs),
+    e.g. MACPAC paid Rs 137,608 from one bank and Rs 562,392 from another on 27-Nov -> one
+    Rs 700,000 payment. Display only: amounts, balances and each bank's own records are unchanged.
+    Stored per (party, date) — not per row — because bank-payment rows in the party ledgers are
+    recreated whenever their bank entry is edited. party_kind: "supplier" | "client"."""
+
+    __tablename__ = "sh_combined_payments"
+    __table_args__ = (
+        db.UniqueConstraint("party_kind", "party_id", "pay_date", name="uq_sh_combined_payment"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    party_kind = db.Column(db.String(10), nullable=False)
+    party_id = db.Column(db.Integer, nullable=False)
+    pay_date = db.Column(db.Date, nullable=False)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
 class ShPaymentScreenshot(db.Model):
     """Payment proof screenshot uploaded for supplier payments."""
 

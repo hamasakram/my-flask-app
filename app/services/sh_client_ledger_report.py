@@ -186,6 +186,8 @@ def build_client_ledger_timeline(
                     "debit": 0.0,
                     "credit": float(entry.total_amount or 0),
                     "bank_id": entry.bank_id,
+                    "entry_id": entry.id,
+                    "source_bank_ledger_id": entry.source_bank_ledger_id,
                 }
             )
         elif _entry_kind(entry) == ENTRY_SALE and not (
@@ -270,6 +272,11 @@ def build_client_ledger_timeline(
     closing_balance, closing_type = running, running_type
     if not filtered and not (date_from or date_to):
         closing_balance, closing_type = balance_from(invoices, entries)
+
+    # Same-day payments the owner combined show as one row (totals and balances unchanged).
+    from app.services.sh_client_combined import client_combined_days, merge_client_report_rows
+
+    timeline = merge_client_report_rows(client_id, timeline, client_combined_days(client_id))
 
     return {
         "client": client,
