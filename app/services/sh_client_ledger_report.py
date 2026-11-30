@@ -12,16 +12,20 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.models import ShClientCompany, ShClientLedgerEntry, ShSaleInvoice
-from app.services.sh_bank import get_current_sh_bank_id
+from app.services.sh_bank import get_ledger_bank_id
 from app.services.sh_ledger_sync import (
     ENTRY_PAYMENT,
     ENTRY_SALE,
-    _client_ledger_entries,
     _client_sale_invoices,
     _entry_kind,
     balance_after_payment,
     balance_after_sale,
+    client_account_balance_all_banks,
     client_account_balance_from,
+    client_bank_has_invoices,
+    client_banks_with_invoices,
+    client_ledger_entries_in,
+    client_sale_invoices_all_banks,
 )
 
 
@@ -126,17 +130,35 @@ def build_client_ledger_timeline(
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
 ) -> dict:
-    bank_id = get_current_sh_bank_id()
+    """Debit/credit ledger of one client for the bank accounts the page shows.
+
+    All banks by default (``get_ledger_bank_id`` is None): every bank's rows in one timeline,
+    ordered by date, then sales before payments (as always), then bank, then id; the running
+    balance runs across banks and the opening balance is every bank's balance before the range
+    added up. ``?bank=<id>``: exactly the rows and balances that bank's report always had.
+    Each row carries ``bank_id`` so the screen can show which account it went through.
+    """
+    bank_id = get_ledger_bank_id()
+    all_banks = bank_id is None
     client = ShClientCompany.query.get_or_404(client_id)
-    invoices = _client_sale_invoices(client_id, bank_id)
+    if all_banks:
+        invoices = client_sale_invoices_all_banks(client_id)
+    else:
+        invoices = _client_sale_invoices(client_id, bank_id)
     has_invoices = len(invoices) > 0
+    banks_with_invoices = client_banks_with_invoices(invoices)
     raw_rows = []
+
+    def sort_key(row_date, kind, row_bank_id, row_id):
+        if all_banks:
+            return (row_date, kind, row_bank_id or 0, row_id)
+        return (row_date, kind, row_id)
 
     if has_invoices:
         for invoice in invoices:
             raw_rows.append(
                 {
-                    "sort_key": (invoice.invoice_date, 0, invoice.id),
+                    "sort_key": sort_key(invoice.invoice_date, 0, invoice.bank_id, invoice.id),
                     "date": invoice.invoice_date,
                     "type": "S10",
                     "number": invoice.invoice_number,
@@ -144,17 +166,18 @@ def build_client_ledger_timeline(
                     "narration": _invoice_narration(invoice),
                     "debit": float(invoice.total_amount or 0),
                     "credit": 0.0,
+                    "bank_id": invoice.bank_id,
                 }
             )
 
     # Loaded once: the opening/closing balances below use these same rows (identical to the
     # queries get_client_account_balance would run again).
-    entries = _client_ledger_entries(client_id)
+    entries = client_ledger_entries_in(client_id, bank_id)
     for entry in entries:
         if _entry_kind(entry) == ENTRY_PAYMENT:
             raw_rows.append(
                 {
-                    "sort_key": (entry.entry_date, 1, entry.id),
+                    "sort_key": sort_key(entry.entry_date, 1, entry.bank_id, entry.id),
                     "date": entry.entry_date,
                     "type": "BR",
                     "number": entry.reference_number,
@@ -162,12 +185,19 @@ def build_client_ledger_timeline(
                     "narration": _payment_narration(entry),
                     "debit": 0.0,
                     "credit": float(entry.total_amount or 0),
+                    "bank_id": entry.bank_id,
                 }
             )
-        elif not has_invoices and _entry_kind(entry) == ENTRY_SALE:
+        elif _entry_kind(entry) == ENTRY_SALE and not (
+            client_bank_has_invoices(banks_with_invoices, entry.bank_id)
+            if all_banks
+            else has_invoices
+        ):
+            # A bank's client ledger sale rows are only billed when that bank has no sale
+            # invoices for the client (unchanged rule, applied per bank in the combined view).
             raw_rows.append(
                 {
-                    "sort_key": (entry.entry_date, 0, entry.id),
+                    "sort_key": sort_key(entry.entry_date, 0, entry.bank_id, entry.id),
                     "date": entry.entry_date,
                     "type": "S10",
                     "number": entry.reference_number,
@@ -175,14 +205,16 @@ def build_client_ledger_timeline(
                     "narration": _ledger_sale_narration(entry),
                     "debit": float(entry.total_amount or 0),
                     "credit": 0.0,
+                    "bank_id": entry.bank_id,
                 }
             )
 
     raw_rows.sort(key=lambda row: row["sort_key"])
 
+    balance_from = client_account_balance_all_banks if all_banks else client_account_balance_from
     if date_from:
         opening_before = date_from - timedelta(days=1)
-        opening_balance, opening_type = client_account_balance_from(
+        opening_balance, opening_type = balance_from(
             invoices, entries, before_date=opening_before
         )
     else:
@@ -215,6 +247,7 @@ def build_client_ledger_timeline(
                 "balance": running,
                 "balance_type": running_type,
                 "is_opening": True,
+                "bank_id": None,
             }
         )
 
@@ -236,7 +269,7 @@ def build_client_ledger_timeline(
 
     closing_balance, closing_type = running, running_type
     if not filtered and not (date_from or date_to):
-        closing_balance, closing_type = client_account_balance_from(invoices, entries)
+        closing_balance, closing_type = balance_from(invoices, entries)
 
     return {
         "client": client,

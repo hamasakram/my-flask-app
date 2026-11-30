@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "shared/macros.html" import row_actions with context %}
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
 {% from "sh_traders/invoice_line_fields.html" import invoice_line_row, invoice_line_script, party_balance_script %}
@@ -7,6 +6,23 @@
 {% block content %}
 {{ sh_page_header('Supplier Ledger', 'Supplier-wise purchases, payments, and remaining balance') }}
 {{ sh_bank_selector(banks, current_bank) }}
+{% include "sh_traders/_ledger_bank_filter.html" %}
+{% set combined = not ledger_bank %}
+<style>
+.sl-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: -0.35rem 0 1rem; font-size: 0.86rem; color: var(--muted); }
+.sl-scope strong { color: var(--text); }
+.sl-form-bank { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin: -0.25rem 0 0.9rem; font-size: 0.86rem; color: var(--muted); }
+.sl-bank-chip { white-space: nowrap; font-size: 0.74rem; }
+</style>
+<p class="sl-scope sh-no-print">
+    {% if combined %}
+    <span class="chip chip-violet">All bank accounts</span>
+    <span><strong>Combined across all bank accounts</strong> — each entry shows the account it went through; balances run across all accounts in date order.</span>
+    {% else %}
+    <span class="chip chip-blue">{{ ledger_bank.name }} only</span>
+    <span>Showing <strong>{{ ledger_bank.name }}</strong> entries only, with this account's own running balance.</span>
+    {% endif %}
+</p>
 
 {% if current_user.can_edit() %}
 {% if not suppliers %}
@@ -14,6 +30,9 @@
 {% else %}
 <div class="card highlight-card sh-no-print">
     <h2>Add Supplier Ledger Entry</h2>
+    {% if current_bank %}
+    <p class="sl-form-bank">New entries are saved to <span class="chip chip-blue">{{ current_bank.name }}</span> — the bank selected in the bank bar above.</p>
+    {% endif %}
     <form method="POST" class="form-grid" id="supplier-ledger-form">
         <div class="form-group">
             <label for="entry_date">Date</label>
@@ -43,7 +62,7 @@
         <div class="form-group">
             <label for="previous_balance">Previous Balance</label>
             <input type="number" id="previous_balance" name="previous_balance" step="1" min="0" value="0" readonly>
-            <small class="field-note">Auto-loaded from last entry for selected supplier</small>
+            <small class="field-note">Auto-loaded: the selected supplier's balance in {{ current_bank.name if current_bank else 'the selected bank' }} (where this entry is saved)</small>
         </div>
         <div class="form-group">
             <label for="previous_balance_type">Previous Balance Type</label>
@@ -104,7 +123,7 @@
                 <button type="submit" class="btn btn-secondary">Sync Bank Payments</button>
             </form>
             {% endif %}
-            <a href="{{ url_for('sh_main.supplier_ledger_pdf') }}" target="_blank" class="btn btn-primary">Print All Suppliers PDF</a>
+            <a href="{{ url_for('sh_main.supplier_ledger_pdf', bank=ledger_bank_id) }}" target="_blank" class="btn btn-primary">Print All Suppliers PDF</a>
         </div>
     </div>
     {% if grouped_parties %}
@@ -128,7 +147,7 @@
                     {% if block.remaining_balance_type == 'CR' %}<span class="chip chip-green">Advance</span>{% else %}<span class="chip chip-amber">Due</span>{% endif %}
                     <span class="sh-cur">₨</span>{{ "{:,.0f}".format(block.remaining_balance) }}<span class="sh-drcr sh-drcr-{{ block.remaining_balance_type|lower }}">{{ block.remaining_balance_type }}</span>
                 </td>
-                <td class="sh-col-pdf"><a href="{{ url_for('sh_main.supplier_ledger_party_pdf', supplier_id=block.party.id) }}" target="_blank" class="btn btn-sm btn-secondary">PDF</a></td>
+                <td class="sh-col-pdf"><a href="{{ url_for('sh_main.supplier_ledger_party_pdf', supplier_id=block.party.id, bank=ledger_bank_id) }}" target="_blank" class="btn btn-sm btn-secondary">PDF</a></td>
             </tr>
             {% endfor %}
         </tbody>
@@ -149,12 +168,13 @@
                 <span class="chip {{ 'chip-green' if block.remaining_balance_type == 'CR' else ('chip-red' if block.remaining_balance > 0 else 'chip-gray') }}">{% if block.remaining_balance_type == 'CR' %}Advance{% else %}Remaining{% endif %} <strong>₨&nbsp;{{ "{:,.0f}".format(block.remaining_balance) }} {{ block.remaining_balance_type }}</strong></span>
             </div>
         </div>
-        <a href="{{ url_for('sh_main.supplier_ledger_party_pdf', supplier_id=block.party.id) }}" target="_blank" class="btn btn-secondary">Print PDF</a>
+        <a href="{{ url_for('sh_main.supplier_ledger_party_pdf', supplier_id=block.party.id, bank=ledger_bank_id) }}" target="_blank" class="btn btn-secondary">Print PDF</a>
     </div>
     <table class="data-table compact sh-table">
         <thead>
             <tr>
                 <th>Date</th>
+                {% if combined %}<th class="sl-bank">Bank</th>{% endif %}
                 <th>Ref #</th>
                 <th>Type</th>
                 <th class="num">Amount</th>
@@ -167,6 +187,9 @@
             {% for entry in block.entries %}
             <tr>
                 <td class="nowrap">{{ entry.entry_date.strftime('%d-%m-%Y') }}</td>
+                {% if combined %}{% set entry_bank = bank_names.get(entry.bank_id, '') %}
+                <td class="sl-bank"><span class="chip chip-blue sl-bank-chip" title="{{ entry_bank }}">{{ entry_bank.split(' — ', 1)[0] or '—' }}</span></td>
+                {% endif %}
                 <td class="sh-ref">{{ entry.reference_number }}</td>
                 <td>
                     {% if entry.entry_type == 'payment' %}
@@ -179,16 +202,19 @@
                 <td class="num sh-bal"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(entry.current_balance) }}<span class="sh-drcr sh-drcr-{{ entry.current_balance_type|lower }}">{{ entry.current_balance_type }}</span></td>
                 <td class="wrap">{{ entry.notes or '—' }}</td>
                 {% if current_user.can_edit() and not entry.source_bank_ledger_id %}
-                {{ row_actions(
-                    url_for('stock_edits.edit_sh_supplier_ledger', entry_id=entry.id),
-                    url_for('stock_deletes.delete_sh_supplier_ledger', entry_id=entry.id)
-                ) }}
+                <td class="table-actions">
+                    <a href="{{ url_for('stock_edits.edit_sh_supplier_ledger', entry_id=entry.id, next=request.full_path) }}" class="btn btn-sm btn-secondary">Edit</a>
+                    <form method="POST" action="{{ url_for('stock_deletes.delete_sh_supplier_ledger', entry_id=entry.id) }}" class="inline-action-form" onsubmit="return confirm('Delete this record permanently?');">
+                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                    </form>
+                </td>
                 {% elif current_user.can_edit() %}
                 <td class="sh-col-actions"><span class="chip chip-blue">Via Bank Ledger</span></td>
                 {% endif %}
             </tr>
             {% else %}
-            <tr><td colspan="{{ 7 if current_user.can_edit() else 6 }}" class="empty">No ledger entries for this party yet</td></tr>
+            <tr><td colspan="{{ (7 if current_user.can_edit() else 6) + (1 if combined else 0) }}" class="empty">No ledger entries for this party yet</td></tr>
             {% endfor %}
         </tbody>
     </table>

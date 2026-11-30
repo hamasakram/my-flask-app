@@ -2,9 +2,23 @@
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
 {% block title %}Invoice Aging Report - SH Traders{% endblock %}
+
+{#- Which bank account an invoice went through (screen only; never in the PDF). -#}
+{% macro bank_chip(bank_names, bank_id) -%}
+{%- set full = bank_names.get(bank_id) if bank_id else None -%}
+{%- if full %}<span class="chip chip-gray sh-bank-chip" title="{{ full }}">{{ full.split(' — ', 1)[0] }}</span>{% else %}<span class="sh-nil">—</span>{% endif -%}
+{%- endmacro %}
+
 {% block content %}
+{% set lb_args = {'bank': ledger_bank.id} if ledger_bank else {} %}
+<style>
+.sh-bank-chip { font-size: 0.7rem; padding: 0.1rem 0.5rem; white-space: nowrap; }
+.sh-scope-note { margin: 0 0 0.75rem; }
+@media print { .sh-col-bank, .sh-scope-note { display: none !important; } }
+</style>
 {{ sh_page_header('Invoice Aging Report', 'Outstanding sale invoices only — paid invoices are excluded, and balance left matches Sale Invoices') }}
 {{ sh_bank_selector(banks, current_bank) }}
+{% include "sh_traders/_ledger_bank_filter.html" %}
 
 {% if not clients %}
 <div class="callout callout-amber sh-note sh-no-print">Add <a href="{{ url_for('sh_main.clients') }}">client companies</a> first.</div>
@@ -13,6 +27,7 @@
     <h2>Customer Aging Report</h2>
     <p class="field-note">Paid invoices are left out. Balance Left is the exact amount still due on Sale Invoices. Aging days are counted from the invoice date up to the As On date.</p>
     <form method="GET" class="form-grid">
+        {% if ledger_bank %}<input type="hidden" name="bank" value="{{ ledger_bank.id }}">{% endif %}
         <div class="form-group">
             <label for="client_id">Customer</label>
             <select id="client_id" name="client_id" required>
@@ -29,7 +44,7 @@
         <div class="form-actions">
             <button type="submit" class="btn btn-secondary">Preview</button>
             {% if report %}
-            <a href="{{ url_for('sh_main.aging_report_pdf', client_id=selected_client_id, as_on=as_on) }}"
+            <a href="{{ url_for('sh_main.aging_report_pdf', client_id=selected_client_id, as_on=as_on, **lb_args) }}"
                target="_blank" class="btn btn-primary">Download PDF</a>
             {% endif %}
         </div>
@@ -42,12 +57,14 @@
         <h2>Customer Name: {{ report.client.name }}</h2>
         <span class="chip chip-blue">As On {{ report.as_on.strftime('%d/%m/%Y') }}</span>
     </div>
+    <p class="field-note sh-scope-note">{% if ledger_bank %}Only invoices and payments through <strong>{{ ledger_bank.name }}</strong>.{% else %}Combined across all bank accounts — payments received in any bank are applied to the oldest invoices first, whichever bank they went through.{% endif %}</p>
     <div class="table-scroll">
         <table class="data-table sh-table">
             <thead>
                 <tr>
                     <th>Invoice Date</th>
                     <th>Invoice No</th>
+                    <th class="sh-col-bank">Bank</th>
                     <th>Material</th>
                     <th class="num">Balance Left</th>
                     <th class="num">Total Balance</th>
@@ -59,13 +76,14 @@
                 <tr>
                     <td class="nowrap">{{ row.date.strftime('%d/%m/%Y') }}</td>
                     <td class="sh-ref">{{ row.invoice_number }}</td>
+                    <td class="sh-col-bank">{{ bank_chip(bank_names, row.bank_id) }}</td>
                     <td class="wrap">{{ row.material }}</td>
                     <td class="num sh-dr">{{ "{:,.2f}".format(row.amount) }}</td>
                     <td class="num sh-bal">{{ "{:,.2f}".format(row.running_balance) }}</td>
                     <td class="num"><span class="chip {{ 'chip-red' if row.aging_days > 90 else ('chip-amber' if row.aging_days > 30 else 'chip-green') }}">{{ row.aging_days }}</span></td>
                 </tr>
                 {% else %}
-                <tr><td colspan="6" class="empty">No invoices on or before this date</td></tr>
+                <tr><td colspan="7" class="empty">No invoices on or before this date</td></tr>
                 {% endfor %}
             </tbody>
         </table>

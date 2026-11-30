@@ -1863,6 +1863,11 @@ def edit_sh_sale_invoice(invoice_id):
 def edit_sh_client_ledger(entry_id):
     entry = ShClientLedgerEntry.query.get_or_404(entry_id)
     clients = ShClientCompany.query.order_by(ShClientCompany.name).all()
+    # Back to the client ledger view the Edit button was on (e.g. "?bank=2"); local paths only.
+    next_url = (request.values.get("next") or "").strip()
+    if not (next_url.startswith("/") and not next_url.startswith("//") and "\\" not in next_url):
+        next_url = url_for("sh_main.client_ledger")
+    edit_url = url_for("stock_edits.edit_sh_client_ledger", entry_id=entry_id, next=next_url)
 
     if request.method == "POST":
         require_edit_access()
@@ -1881,14 +1886,14 @@ def edit_sh_client_ledger(entry_id):
 
         if not entry_date or not sold_to_id or not reference:
             flash("Date, reference, and client are required.", "danger")
-            return redirect(url_for("stock_edits.edit_sh_client_ledger", entry_id=entry_id))
+            return redirect(edit_url)
 
         try:
             entry.entry_date = datetime.strptime(entry_date, "%Y-%m-%d").date()
             lines = parse_invoice_lines(request.form)
         except ValueError as exc:
             flash(str(exc), "danger")
-            return redirect(url_for("stock_edits.edit_sh_client_ledger", entry_id=entry_id))
+            return redirect(edit_url)
 
         entry.reference_number = reference
         entry.factory_challan_no = factory_challan_no or None
@@ -1924,13 +1929,13 @@ def edit_sh_client_ledger(entry_id):
             recalculate_client_ledger_chain(old_client_id, old_bank_id)
         db.session.commit()
         flash("Client ledger entry updated.", "success")
-        return redirect(url_for("sh_main.client_ledger"))
+        return redirect(next_url)
 
     return render_template(
         "sh_traders/edit_client_ledger.html",
         entry=entry,
         clients=clients,
-        cancel_url=url_for("sh_main.client_ledger"),
+        cancel_url=next_url,
     )
 
 
@@ -1939,6 +1944,11 @@ def edit_sh_client_ledger(entry_id):
 def edit_sh_supplier_ledger(entry_id):
     entry = ShSupplierLedgerEntry.query.get_or_404(entry_id)
     suppliers = ShSupplierCompany.query.order_by(ShSupplierCompany.name).all()
+    # Back to the supplier ledger view the Edit button was on (e.g. "?bank=2"); local paths only.
+    next_url = (request.values.get("next") or "").strip()
+    if not (next_url.startswith("/") and not next_url.startswith("//") and "\\" not in next_url):
+        next_url = url_for("sh_main.supplier_ledger")
+    edit_url = url_for("stock_edits.edit_sh_supplier_ledger", entry_id=entry_id, next=next_url)
 
     if request.method == "POST":
         require_edit_access()
@@ -1957,14 +1967,14 @@ def edit_sh_supplier_ledger(entry_id):
 
         if not entry_date or not supplier_id or not reference:
             flash("Date, reference, and supplier are required.", "danger")
-            return redirect(url_for("stock_edits.edit_sh_supplier_ledger", entry_id=entry_id))
+            return redirect(edit_url)
 
         try:
             entry.entry_date = datetime.strptime(entry_date, "%Y-%m-%d").date()
             lines = parse_invoice_lines(request.form)
         except ValueError as exc:
             flash(str(exc), "danger")
-            return redirect(url_for("stock_edits.edit_sh_supplier_ledger", entry_id=entry_id))
+            return redirect(edit_url)
 
         entry.reference_number = reference
         entry.factory_challan_no = factory_challan_no or None
@@ -2000,13 +2010,13 @@ def edit_sh_supplier_ledger(entry_id):
             recalculate_supplier_ledger_chain(old_supplier_id, old_bank_id)
         db.session.commit()
         flash("Supplier ledger entry updated.", "success")
-        return redirect(url_for("sh_main.supplier_ledger"))
+        return redirect(next_url)
 
     return render_template(
         "sh_traders/edit_supplier_ledger.html",
         entry=entry,
         suppliers=suppliers,
-        cancel_url=url_for("sh_main.supplier_ledger"),
+        cancel_url=next_url,
     )
 
 

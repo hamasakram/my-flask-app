@@ -210,6 +210,144 @@ def get_invoice_remaining(invoice_id: int) -> float:
     return balances.get(invoice_id, {}).get("remaining", float(invoice.total_amount or 0))
 
 
+# ---------------------------------------------------------------------------
+# Client ledger VIEWS across bank accounts (client ledger page, ledger report, aging).
+# ``bank_id=None`` means every bank combined (the default for party ledger pages, see
+# sh_bank.get_ledger_bank_id); a bank id gives exactly the rows that bank's view used before.
+# The owner's own per-bank records (stored running-balance chains, sale invoice list, entry
+# forms, payment receipts) keep using the per-bank functions above.
+# ---------------------------------------------------------------------------
+
+
+def client_ledger_entries_in(client_id: int | None, bank_id: int | None) -> list[ShClientLedgerEntry]:
+    """Client ledger rows of one bank (same rows/order as ``_client_ledger_entries`` with that
+    bank selected) or, with ``bank_id=None``, of every bank in date order (date, bank, id)."""
+    query = ShClientLedgerEntry.query
+    if client_id is not None:
+        query = query.filter(ShClientLedgerEntry.sold_to_client_id == client_id)
+    if bank_id is not None:
+        return query.filter(ShClientLedgerEntry.bank_id == bank_id).order_by(
+            ShClientLedgerEntry.entry_date.asc(), ShClientLedgerEntry.id.asc()
+        ).all()
+    return query.order_by(
+        ShClientLedgerEntry.entry_date.asc(),
+        ShClientLedgerEntry.bank_id.asc(),
+        ShClientLedgerEntry.id.asc(),
+    ).all()
+
+
+def client_sale_invoices_all_banks(client_id: int) -> list[ShSaleInvoice]:
+    """Every sale invoice of the client, oldest first; same-day invoices by bank, then id."""
+    invoices = _client_sale_invoices(client_id, None)
+    return sorted(invoices, key=lambda inv: (inv.invoice_date, inv.bank_id or 0, inv.id))
+
+
+def client_banks_with_invoices(invoices) -> set:
+    """Banks whose own view has sale invoices (an invoice with no bank shows in every bank)."""
+    return {invoice.bank_id for invoice in invoices}
+
+
+def client_bank_has_invoices(banks_with_invoices: set, bank_id) -> bool:
+    """Whether ``bank_id``'s own view has sale invoices for the client (then that bank's
+    client ledger *sale* rows are not billed again, exactly as in the single-bank view)."""
+    return bank_id in banks_with_invoices or None in banks_with_invoices
+
+
+def client_totals_all_banks(invoices, entries, before_date=None) -> tuple[float, float, float]:
+    """(total sales, total payments, signed net) for every bank combined.
+
+    Each bank is added up exactly the way its own view adds it up (``client_account_balance_from``):
+    its sale invoices are the bills, and its client ledger sale rows only count when it has no
+    invoices. An invoice without a bank appears in every bank's view; here it is counted once.
+    The per-bank results are then summed, so nothing is clipped per bank.
+    """
+    no_bank_sales = 0.0
+    invoice_sales: dict = {}
+    for invoice in invoices:
+        if before_date and invoice.invoice_date > before_date:
+            continue
+        amount = float(invoice.total_amount or 0)
+        if invoice.bank_id is None:
+            no_bank_sales += amount
+        else:
+            invoice_sales[invoice.bank_id] = invoice_sales.get(invoice.bank_id, 0.0) + amount
+
+    ledger_sales: dict = {}
+    total_payments = 0.0
+    for entry in entries:
+        if before_date and entry.entry_date > before_date:
+            continue
+        amount = float(entry.total_amount or 0)
+        if _entry_kind(entry) == ENTRY_PAYMENT:
+            total_payments += amount
+        else:
+            ledger_sales[entry.bank_id] = ledger_sales.get(entry.bank_id, 0.0) + amount
+
+    total_sales = no_bank_sales
+    for bank_id in set(invoice_sales) | set(ledger_sales):
+        bank_invoice_sales = invoice_sales.get(bank_id, 0.0)
+        if bank_invoice_sales + no_bank_sales > 0:
+            total_sales += bank_invoice_sales
+        else:
+            total_sales += ledger_sales.get(bank_id, 0.0)
+    return total_sales, total_payments, total_sales - total_payments
+
+
+def client_account_balance_all_banks(invoices, entries, before_date=None) -> tuple[float, str]:
+    """``client_account_balance_from`` for every bank combined: the banks' balances are added
+    up, then shown the same way a single-bank client balance is (never below 0, DR)."""
+    _sales, _payments, net = client_totals_all_banks(invoices, entries, before_date=before_date)
+    return max(0.0, net), "DR"
+
+
+class ClientLedgerRowView:
+    """A client ledger entry as shown in the all-banks view.
+
+    Everything is read from the stored entry except the running balance, which is worked out
+    across every bank in date order. The stored previous/current balance columns are a chain
+    per (client, bank) and are never shown in the combined view; nothing here is saved.
+    """
+
+    __slots__ = (
+        "_entry",
+        "previous_balance",
+        "previous_balance_type",
+        "current_balance",
+        "current_balance_type",
+    )
+
+    def __init__(self, entry, previous, previous_type, current, current_type):
+        self._entry = entry
+        self.previous_balance = previous
+        self.previous_balance_type = previous_type
+        self.current_balance = current
+        self.current_balance_type = current_type
+
+    def __getattr__(self, name):
+        return getattr(self._entry, name)
+
+
+def client_rows_with_running_balance(entries) -> list[ClientLedgerRowView]:
+    """Running balance over client ledger rows of all banks, in (date, bank, id) order —
+    the same arithmetic as ``recalculate_client_ledger_chain`` uses for one bank."""
+    ordered = sorted(entries, key=lambda entry: (entry.entry_date, entry.bank_id or 0, entry.id))
+    running, running_type = 0.0, "DR"
+    rows = []
+    for entry in ordered:
+        previous, previous_type = running, running_type
+        running, running_type = _apply_client_ledger_entry(running, running_type, entry)
+        rows.append(ClientLedgerRowView(entry, previous, previous_type, running, running_type))
+    return rows
+
+
+def client_invoice_balances_all_banks(invoices, entries) -> dict[int, dict]:
+    """FIFO of every payment (all banks) against every invoice (all banks), oldest first.
+
+    ``invoices`` must be in (date, bank, id) order, as ``client_sale_invoices_all_banks`` gives.
+    """
+    return _fifo_invoice_balances(invoices, entries)
+
+
 def _apply_supplier_ledger_entry(
     running: float, running_type: str, entry: ShSupplierLedgerEntry
 ) -> tuple[float, str]:
@@ -289,6 +427,76 @@ def get_supplier_ledger_balance_before(
 
 def get_last_supplier_ledger_balance(supplier_id: int) -> tuple[float, str]:
     return get_supplier_account_balance(supplier_id)
+
+
+# --- Supplier ledger VIEWS (Supplier Ledger page, Supplier Ledger Complete, their PDFs) ---
+# These show the supplier's ledger across ALL bank accounts by default; ?bank=<id> narrows
+# them to one bank (sh_bank.get_ledger_bank_id). The stored previous/current balance columns
+# are a running chain per (supplier, bank) — the owner's per-bank record, kept as it is — so
+# the combined view works its running balance out on the fly instead of showing them.
+# Entry forms, get_supplier_account_balance & co. above stay tied to the selected bank.
+
+
+def supplier_view_entries(supplier_id: int | None = None) -> list[ShSupplierLedgerEntry]:
+    """Supplier ledger rows in the view scope (all banks, or ?bank=<id>), date/id order."""
+    from app.services.sh_bank import filter_by_ledger_bank
+
+    query = filter_by_ledger_bank(ShSupplierLedgerEntry.query, ShSupplierLedgerEntry)
+    if supplier_id is not None:
+        query = query.filter(ShSupplierLedgerEntry.supplier_company_id == supplier_id)
+    return query.order_by(
+        ShSupplierLedgerEntry.entry_date.asc(), ShSupplierLedgerEntry.id.asc()
+    ).all()
+
+
+def supplier_combined_sort_key(entry) -> tuple:
+    """Combined (all banks) order: date, purchases before payments on the same day (the order
+    Supplier Ledger Complete uses), then bank id, then entry id — stable and repeatable."""
+    return (
+        entry.entry_date,
+        1 if _entry_kind(entry) == ENTRY_PAYMENT else 0,
+        entry.bank_id or 0,
+        entry.id,
+    )
+
+
+class SupplierLedgerViewRow:
+    """A supplier ledger entry with its running balance across all banks.
+
+    Every attribute other than the four balance fields is read from the entry itself, so
+    templates and the PDF builder can use it exactly like the entry.
+    """
+
+    __slots__ = (
+        "entry",
+        "previous_balance",
+        "previous_balance_type",
+        "current_balance",
+        "current_balance_type",
+    )
+
+    def __init__(self, entry, previous, previous_type, current, current_type):
+        self.entry = entry
+        self.previous_balance = previous
+        self.previous_balance_type = previous_type
+        self.current_balance = current
+        self.current_balance_type = current_type
+
+    def __getattr__(self, name):
+        return getattr(self.entry, name)
+
+
+def supplier_combined_rows(entries) -> list[SupplierLedgerViewRow]:
+    """One supplier's rows from every bank in combined order, running balance from zero."""
+    running, running_type = 0.0, "DR"
+    rows = []
+    for entry in sorted(entries, key=supplier_combined_sort_key):
+        previous, previous_type = running, running_type
+        running, running_type = _apply_supplier_ledger_entry(running, running_type, entry)
+        rows.append(
+            SupplierLedgerViewRow(entry, previous, previous_type, running, running_type)
+        )
+    return rows
 
 
 def balance_after_sale(previous: float, prev_type: str, amount: float) -> tuple[float, str]:

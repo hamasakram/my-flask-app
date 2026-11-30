@@ -2,9 +2,22 @@
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
 {% block title %}Ledger Report Complete - SH Traders{% endblock %}
+
+{#- Which bank account an entry went through (screen only; never in the PDF). -#}
+{% macro bank_chip(bank_names, bank_id) -%}
+{%- set full = bank_names.get(bank_id) if bank_id else None -%}
+{%- if full %}<span class="chip chip-gray sh-bank-chip" title="{{ full }}">{{ full.split(' — ', 1)[0] }}</span>{% else %}<span class="sh-nil">—</span>{% endif -%}
+{%- endmacro %}
+
 {% block content %}
+{% set lb_args = {'bank': ledger_bank.id} if ledger_bank else {} %}
+<style>
+.sh-bank-chip { font-size: 0.7rem; padding: 0.1rem 0.5rem; white-space: nowrap; }
+@media print { .sh-col-bank, .sh-scope-note { display: none !important; } }
+</style>
 {{ sh_page_header('Ledger Report Complete', 'Traditional client ledger with debit, credit, and running balance — print for any date range or full history') }}
 {{ sh_bank_selector(banks, current_bank) }}
+{% include "sh_traders/_ledger_bank_filter.html" %}
 
 {% if not clients %}
 <div class="callout callout-amber sh-note sh-no-print">Add <a href="{{ url_for('sh_main.clients') }}">client companies</a> first.</div>
@@ -13,6 +26,7 @@
     <h2>Generate Ledger Report</h2>
     <p class="field-note">Sales and material billed to the client increase balance (DEBIT). Payments received reduce it (CREDIT).</p>
     <form method="GET" class="form-grid" id="ledger-report-form">
+        {% if ledger_bank %}<input type="hidden" name="bank" value="{{ ledger_bank.id }}">{% endif %}
         <div class="form-group">
             <label for="client_id">Client</label>
             <select id="client_id" name="client_id" required>
@@ -34,7 +48,7 @@
         <div class="form-actions">
             <button type="submit" class="btn btn-secondary">Preview</button>
             {% if selected_client_id %}
-            <a href="{{ url_for('sh_main.client_ledger_report_pdf', client_id=selected_client_id, date_from=date_from, date_to=date_to) }}"
+            <a href="{{ url_for('sh_main.client_ledger_report_pdf', client_id=selected_client_id, date_from=date_from, date_to=date_to, **lb_args) }}"
                target="_blank" class="btn btn-primary">Download PDF</a>
             {% endif %}
         </div>
@@ -57,6 +71,7 @@
             Complete ledger from start
             {% endif %}
         </p>
+        <p class="field-note sh-scope-note">{% if ledger_bank %}Only entries through <strong>{{ ledger_bank.name }}</strong>.{% else %}Combined across all bank accounts — every entry from every bank in date order; the opening balance is all banks together.{% endif %}</p>
         </div>
         <span class="chip {{ 'chip-green' if preview.closing_type == 'CR' else 'chip-amber' }}">Closing balance&nbsp;<strong>{% if preview.closing_type == 'CR' %}(₨&nbsp;{{ "{:,.2f}".format(preview.closing_balance) }}){% else %}₨&nbsp;{{ "{:,.2f}".format(preview.closing_balance) }}{% endif %}</strong></span>
     </div>
@@ -68,6 +83,7 @@
                     <th>Type</th>
                     <th>No</th>
                     <th>E-#</th>
+                    <th class="sh-col-bank">Bank</th>
                     <th>Narration</th>
                     <th class="num">DEBIT</th>
                     <th class="num">CREDIT</th>
@@ -81,6 +97,7 @@
                     <td>{% if row.type %}<span class="chip chip-gray sh-type-pill">{{ row.type }}</span>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="sh-ref">{{ row.number or '—' }}</td>
                     <td class="nowrap">{{ row.extra or '—' }}</td>
+                    <td class="sh-col-bank">{% if not row.is_opening %}{{ bank_chip(bank_names, row.bank_id) }}{% endif %}</td>
                     <td class="wrap">{{ row.narration }}</td>
                     <td class="num sh-dr">{% if row.debit %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(row.debit) }}{% endif %}</td>
                     <td class="num sh-cr">{% if row.credit %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(row.credit) }}{% endif %}</td>
@@ -93,13 +110,13 @@
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="8" class="empty">No ledger entries for this client in the selected range</td></tr>
+                <tr><td colspan="9" class="empty">No ledger entries for this client in the selected range</td></tr>
                 {% endfor %}
             </tbody>
             {% if preview.rows %}
             <tfoot>
                 <tr class="ledger-totals-row">
-                    <td colspan="5"><strong>Totals</strong></td>
+                    <td colspan="6"><strong>Totals</strong></td>
                     <td class="num"><strong><span class="sh-cur">₨</span>{{ "{:,.2f}".format(preview.total_debit) }}</strong></td>
                     <td class="num"><strong><span class="sh-cur">₨</span>{{ "{:,.2f}".format(preview.total_credit) }}</strong></td>
                     <td class="num">

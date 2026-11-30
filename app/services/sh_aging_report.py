@@ -11,11 +11,13 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.models import ShClientCompany
-from app.services.sh_bank import get_current_sh_bank_id
+from app.services.sh_bank import get_ledger_bank_id
 from app.services.sh_ledger_sync import (
-    _client_ledger_entries,
     _client_sale_invoices,
     _fifo_invoice_balances,
+    client_invoice_balances_all_banks,
+    client_ledger_entries_in,
+    client_sale_invoices_all_banks,
 )
 
 BUCKETS = (
@@ -77,18 +79,33 @@ def _split_remaining(lines, remaining: float) -> list[float]:
 
 
 def build_customer_aging_report(client_id: int, as_on: date) -> dict:
+    """Outstanding invoices of one client for the bank accounts the page shows.
+
+    All banks by default: every payment received in any bank is allocated FIFO to every invoice
+    of any bank (oldest first; same-day invoices by bank, then id). ``?bank=<id>``: exactly that
+    bank's report as before (its invoices and its payments only). Rows carry ``bank_id``.
+    """
     client = ShClientCompany.query.get_or_404(client_id)
-    bank_id = get_current_sh_bank_id()
-    # compute_invoice_balances(client_id), keeping its invoice rows: the aging rows are the
-    # subset of them in this bank dated on/before as_on — the same rows and order the
-    # separate filter_by_bank(...).filter(...).order_by(date, id) query returned.
-    client_invoices = _client_sale_invoices(client_id, bank_id)
-    balances = _fifo_invoice_balances(client_invoices, _client_ledger_entries(client_id))
-    invoices = [
-        invoice
-        for invoice in client_invoices
-        if bank_id is not None and invoice.bank_id == bank_id and invoice.invoice_date <= as_on
-    ]
+    bank_id = get_ledger_bank_id()
+    if bank_id is None:
+        client_invoices = client_sale_invoices_all_banks(client_id)
+        balances = client_invoice_balances_all_banks(
+            client_invoices, client_ledger_entries_in(client_id, None)
+        )
+        invoices = [invoice for invoice in client_invoices if invoice.invoice_date <= as_on]
+    else:
+        # compute_invoice_balances(client_id) for this bank, keeping its invoice rows: the
+        # aging rows are the subset of them in this bank dated on/before as_on — the same rows
+        # and order the separate filter_by_bank(...).filter(...).order_by(date, id) query returned.
+        client_invoices = _client_sale_invoices(client_id, bank_id)
+        balances = _fifo_invoice_balances(
+            client_invoices, client_ledger_entries_in(client_id, bank_id)
+        )
+        invoices = [
+            invoice
+            for invoice in client_invoices
+            if invoice.bank_id == bank_id and invoice.invoice_date <= as_on
+        ]
 
     rows = []
     running = 0.0
@@ -122,6 +139,7 @@ def build_customer_aging_report(client_id: int, as_on: date) -> dict:
                     "amount": amount,
                     "running_balance": running,
                     "aging_days": aging_days,
+                    "bank_id": invoice.bank_id,
                 }
             )
 

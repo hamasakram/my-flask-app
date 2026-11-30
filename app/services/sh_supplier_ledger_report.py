@@ -8,6 +8,12 @@ Accounting view of the supplier's account in our books:
 
 Every payment row carries its details: which bank it was paid from, the bank ledger
 reference and note, and whether a payment screenshot (proof) is on file.
+
+Bank accounts: the report covers ALL bank accounts by default and one bank with ?bank=<id>
+(``sh_bank.get_ledger_bank_id``). Rows run in (date, purchases before payments, bank, id)
+order with the balance worked out across the rows shown; for one bank that is exactly the
+report that bank showed before. The screen shows which bank each entry went through; the PDF
+never names a bank (``pdf_narration`` / ``method_plain``).
 """
 
 from __future__ import annotations
@@ -26,19 +32,19 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 
 from app import db
 from app.models import (
-    ShBank,
     ShLedgerEntry,
     ShPaymentScreenshot,
     ShSupplierCompany,
     ShSupplierLedgerEntry,
 )
-from app.services.sh_bank import filter_by_bank
+from app.services.sh_bank import filter_by_ledger_bank, get_all_banks, get_ledger_bank_id
 from app.services.sh_client_ledger_report import _format_money, _qty_size_text
 from app.services.sh_ledger_sync import (
     ENTRY_PAYMENT,
     _entry_kind,
-    _supplier_ledger_entries,
     supplier_account_balance_from,
+    supplier_combined_sort_key,
+    supplier_view_entries,
 )
 
 PKT = timezone(timedelta(hours=5))
@@ -100,11 +106,39 @@ def _clean_bank_note(note: str | None) -> str:
 
 
 def _payment_screenshots(supplier_id: int) -> list[ShPaymentScreenshot]:
+    """The supplier's payment screenshots in the report's scope (all banks, or ?bank=<id>)."""
     query = ShPaymentScreenshot.query.filter(
         ShPaymentScreenshot.supplier_company_id == supplier_id
     )
-    query = filter_by_bank(query, ShPaymentScreenshot)
+    query = filter_by_ledger_bank(query, ShPaymentScreenshot)
     return query.order_by(ShPaymentScreenshot.payment_date.asc(), ShPaymentScreenshot.id.asc()).all()
+
+
+def _match_proofs(payment_entries: list, proofs: list) -> dict:
+    """{payment entry id: proof} — each screenshot proves at most one payment.
+
+    Payments are taken in report order. A screenshot uploaded under the same bank as the
+    payment is preferred; only payments still without proof then look at the other banks'
+    screenshots. For one bank every screenshot is that bank's, so this is the same matching
+    as before.
+    """
+    proofs_by_bank: dict = {}
+    for proof in proofs:
+        proofs_by_bank.setdefault(proof.bank_id, []).append(proof)
+    used: set[int] = set()
+    matched = {}
+    for entry in payment_entries:
+        proof = _match_proof(
+            entry.entry_date, float(entry.total_amount or 0), proofs_by_bank.get(entry.bank_id, []), used
+        )
+        if proof:
+            matched[entry.id] = proof
+    for entry in payment_entries:
+        if entry.id not in matched:
+            proof = _match_proof(entry.entry_date, float(entry.total_amount or 0), proofs, used)
+            if proof:
+                matched[entry.id] = proof
+    return matched
 
 
 def _match_proof(entry_date: date, amount: float, proofs: list, used: set) -> Optional[ShPaymentScreenshot]:
@@ -131,9 +165,8 @@ def _load_bank_entries(entries) -> dict:
 
 
 def _payment_details(
-    entry: ShSupplierLedgerEntry, proofs: list, used: set, banks: dict, bank_entries: dict | None = None
+    entry: ShSupplierLedgerEntry, proof, banks: dict, bank_entries: dict | None = None
 ) -> dict:
-    amount = float(entry.total_amount or 0)
     if not entry.source_bank_ledger_id:
         bank_entry = None
     elif bank_entries is not None and entry.source_bank_ledger_id in bank_entries:
@@ -143,27 +176,27 @@ def _payment_details(
     bank = banks.get(bank_entry.bank_id if bank_entry else entry.bank_id)
     bank_name = bank.name if bank else ""
     if bank_entry is not None:
-        method = f"Bank payment from {bank_name}" if bank_name else "Bank payment"
+        method_plain = "Bank payment"
+        method = f"Bank payment from {bank_name}" if bank_name else method_plain
         note = _clean_bank_note(bank_entry.notes) or _clean_bank_note(entry.notes)
         reference = f"Bank ledger #{bank_entry.id}"
     else:
-        method = "Manual payment entry"
+        method = method_plain = "Manual payment entry"
         bank_name = ""
         note = (entry.notes or "").strip()
         reference = ""
-    proof = _match_proof(entry.entry_date, amount, proofs, used)
 
-    parts = [method] + ([reference] if reference else [])
-    if note:
-        parts.append(note)
-    parts.append("Proof: screenshot on file" if proof else "Proof: not uploaded")
+    tail = ([reference] if reference else []) + ([note] if note else [])
+    tail.append("Proof: screenshot on file" if proof else "Proof: not uploaded")
     return {
-        "method": method,
+        "method": method,            # screen: names the bank
+        "method_plain": method_plain,  # PDF: never names a bank
         "bank_name": bank_name,
         "reference": reference,
         "note": note,
         "proof": proof,
-        "narration": " — ".join(parts),
+        "narration": " — ".join([method] + tail),
+        "narration_plain": " — ".join([method_plain] + tail),
     }
 
 
@@ -173,55 +206,62 @@ def build_supplier_ledger_timeline(
     date_to: Optional[date] = None,
 ) -> dict:
     supplier = ShSupplierCompany.query.get_or_404(supplier_id)
-    banks = {bank.id: bank for bank in ShBank.query.all()}
+    bank_list = get_all_banks()
+    banks = {bank.id: bank for bank in bank_list}
+    ledger_bank_id = get_ledger_bank_id()
     proofs = _payment_screenshots(supplier_id)
-    used_proofs: set[int] = set()
 
     raw_rows = []
-    # Loaded once: also used for the opening/closing balances below (the same rows
-    # get_supplier_account_balance would query again).
-    entries = _supplier_ledger_entries(supplier_id)
-    bank_entries = _load_bank_entries(
-        [entry for entry in entries if _entry_kind(entry) == ENTRY_PAYMENT]
-    )
-    for entry in entries:
+    # Loaded once: also used for the opening/closing balances below. All banks, or the one
+    # bank of ?bank=<id>; report order = (date, purchases before payments, bank, id).
+    entries = supplier_view_entries(supplier_id)
+    ordered = sorted(entries, key=supplier_combined_sort_key)
+    payment_entries = [entry for entry in ordered if _entry_kind(entry) == ENTRY_PAYMENT]
+    bank_entries = _load_bank_entries(payment_entries)
+    proof_for = _match_proofs(payment_entries, proofs)
+    for entry in ordered:
         amount = float(entry.total_amount or 0)
+        row_bank = banks.get(entry.bank_id)
         if _entry_kind(entry) == ENTRY_PAYMENT:
-            details = _payment_details(entry, proofs, used_proofs, banks, bank_entries)
+            details = _payment_details(entry, proof_for.get(entry.id), banks, bank_entries)
             raw_rows.append(
                 {
-                    "sort_key": (entry.entry_date, 1, entry.id),
                     "date": entry.entry_date,
                     "type": TYPE_BANK_PAYMENT if entry.source_bank_ledger_id else TYPE_PAYMENT,
                     "number": entry.reference_number,
                     "extra": "",
                     "narration": details["narration"],
+                    "pdf_narration": details["narration_plain"],
                     "debit": amount,
                     "credit": 0.0,
                     "is_payment": True,
                     "payment": details,
                     "entry_id": entry.id,
                     "bank_entry_id": entry.source_bank_ledger_id,
+                    "bank_id": entry.bank_id,
+                    "bank_name": row_bank.name if row_bank else "",
                 }
             )
         else:
+            narration = _purchase_narration(entry)
             raw_rows.append(
                 {
-                    "sort_key": (entry.entry_date, 0, entry.id),
                     "date": entry.entry_date,
                     "type": TYPE_PURCHASE,
                     "number": entry.reference_number,
                     "extra": entry.factory_challan_no or "",
-                    "narration": _purchase_narration(entry),
+                    "narration": narration,
+                    "pdf_narration": narration,
                     "debit": 0.0,
                     "credit": amount,
                     "is_payment": False,
                     "payment": None,
                     "entry_id": entry.id,
                     "bank_entry_id": None,
+                    "bank_id": entry.bank_id,
+                    "bank_name": row_bank.name if row_bank else "",
                 }
             )
-    raw_rows.sort(key=lambda row: row["sort_key"])
 
     if date_from:
         opening_balance, opening_type = supplier_account_balance_from(
@@ -271,8 +311,26 @@ def build_supplier_ledger_timeline(
     if not filtered and not (date_from or date_to):
         closing_balance, closing_type = supplier_account_balance_from(entries)
 
+    # Screen only (combined view): each bank's own balance at the end of the period; together
+    # they make up the closing balance above.
+    bank_breakdown = []
+    if ledger_bank_id is None:
+        for bank in bank_list:
+            bank_rows = [
+                entry for entry in entries
+                if entry.bank_id == bank.id and not (date_to and entry.entry_date > date_to)
+            ]
+            if bank_rows:
+                balance, balance_type = supplier_account_balance_from(bank_rows)
+                bank_breakdown.append(
+                    {"bank_name": bank.name, "balance": balance, "balance_type": balance_type}
+                )
+
     return {
         "supplier": supplier,
+        "combined": ledger_bank_id is None,
+        "ledger_bank": banks.get(ledger_bank_id) if ledger_bank_id else None,
+        "bank_breakdown": bank_breakdown,
         "date_from": date_from,
         "date_to": date_to,
         "opening_balance": opening_balance,
@@ -405,7 +463,8 @@ def generate_complete_supplier_ledger_pdf(report: dict) -> BytesIO:
             Paragraph(row["type"] or "—", cell),
             Paragraph(escape(row["number"] or "—"), cell),
             Paragraph(escape(row["extra"] or "—"), cell),
-            Paragraph(escape(row["narration"]), cell_bold if row["is_opening"] else cell),
+            Paragraph(escape(row.get("pdf_narration") or row["narration"]),
+                      cell_bold if row["is_opening"] else cell),
             Paragraph(_format_money(row["debit"]), cell_right),
             Paragraph(_format_money(row["credit"]), cell_right),
             Paragraph(format_supplier_balance(row["balance"], row["balance_type"]), cell_right_bold),
@@ -432,12 +491,12 @@ def generate_complete_supplier_ledger_pdf(report: dict) -> BytesIO:
     ]))
     elements.append(table)
 
-    # Payment details
+    # Payment details (the PDF never names a bank: "Method" instead of the screen's "Paid From")
     payments = report["payments"]
     elements.append(Spacer(1, 10))
     pay_rows = [[
         Paragraph("#", head), Paragraph("Date", head), Paragraph("Reference", head),
-        Paragraph("Paid From", head), Paragraph("Note", head), Paragraph("Proof", head),
+        Paragraph("Method", head), Paragraph("Note", head), Paragraph("Proof", head),
         Paragraph("Amount Paid", head_right), Paragraph("Balance After", head_right),
     ]]
     for number, row in enumerate(payments, start=1):
@@ -446,7 +505,7 @@ def generate_complete_supplier_ledger_pdf(report: dict) -> BytesIO:
             Paragraph(str(number), cell),
             Paragraph(row["date"].strftime("%d-%b-%y"), cell),
             Paragraph(escape(" · ".join(x for x in (row["number"], details["reference"]) if x)), cell),
-            Paragraph(escape(details["bank_name"] or details["method"]), cell),
+            Paragraph(escape(details["method_plain"]), cell),
             Paragraph(escape(details["note"] or "—"), cell),
             Paragraph("Screenshot on file" if details["proof"] else "Not uploaded", cell),
             Paragraph(_format_money(row["debit"], blank_if_zero=False), cell_right_bold),

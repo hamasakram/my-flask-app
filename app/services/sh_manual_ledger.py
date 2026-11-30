@@ -153,15 +153,37 @@ def _summarize_client_party(entries: list, invoices: list) -> dict:
     }
 
 
+def _summarize_client_party_all_banks(entries: list, invoices: list) -> dict:
+    """``_summarize_client_party`` for every bank combined: each bank's totals are worked out
+    as its own page works them out, then added up (``client_totals_all_banks``)."""
+    from app.services.sh_ledger_sync import client_totals_all_banks
+
+    total_sales, total_payments, net = client_totals_all_banks(invoices, entries)
+    return {
+        "total_sales": total_sales,
+        "total_payments": total_payments,
+        "remaining_balance": max(0.0, net),
+        "remaining_balance_type": "DR",
+    }
+
+
 def group_client_ledger_by_party(
     party_id: int | None = None, parties: list | None = None
 ) -> list[dict]:
-    """Client ledger grouped by party.
+    """Client ledger grouped by party, for the bank accounts the page shows.
 
-    Loads the bank's ledger rows and invoice totals once (3 queries in total instead of
+    Party ledgers combine every bank unless the page is narrowed with ?bank=<id>
+    (``get_ledger_bank_id``). One bank: exactly the rows, stored balances and totals that bank's
+    page always showed. All banks: every bank's rows in (date, bank, id) order, each wrapped in a
+    ``ClientLedgerRowView`` whose balance runs across all banks; totals are summed over banks.
+
+    Loads the ledger rows and invoice totals once (3 queries in total instead of
     5 per client). ``parties`` may be the caller's own
     ``ShClientCompany.query.order_by(ShClientCompany.name).all()`` result from this request.
     """
+    from app.services.sh_bank import get_ledger_bank_id
+    from app.services.sh_ledger_sync import client_rows_with_running_balance
+
     if parties is None:
         parties = ShClientCompany.query.order_by(ShClientCompany.name).all()
     if party_id:
@@ -169,21 +191,30 @@ def group_client_ledger_by_party(
     if not parties:
         return []
 
-    entry_query = filter_by_bank(ShClientLedgerEntry.query, ShClientLedgerEntry)
+    bank_id = get_ledger_bank_id()
+    entry_query = ShClientLedgerEntry.query
+    if bank_id is not None:
+        entry_query = entry_query.filter(ShClientLedgerEntry.bank_id == bank_id).order_by(
+            ShClientLedgerEntry.entry_date.asc(), ShClientLedgerEntry.id.asc()
+        )
+    else:
+        entry_query = entry_query.order_by(
+            ShClientLedgerEntry.entry_date.asc(),
+            ShClientLedgerEntry.bank_id.asc(),
+            ShClientLedgerEntry.id.asc(),
+        )
     if party_id:
         entry_query = entry_query.filter(ShClientLedgerEntry.sold_to_client_id == party_id)
     entries_by_party: dict[int, list] = {}
-    for entry in entry_query.order_by(
-        ShClientLedgerEntry.entry_date.asc(), ShClientLedgerEntry.id.asc()
-    ).all():
+    for entry in entry_query.all():
         entries_by_party.setdefault(entry.sold_to_client_id, []).append(entry)
 
-    bank_id = get_current_sh_bank_id()
     invoice_query = db.session.query(
         ShSaleInvoice.id,
         ShSaleInvoice.sold_to_client_id,
         ShSaleInvoice.invoice_date,
         ShSaleInvoice.total_amount,
+        ShSaleInvoice.bank_id,
     )
     if bank_id:
         invoice_query = invoice_query.filter(
@@ -201,7 +232,11 @@ def group_client_ledger_by_party(
         invoices = invoices_by_party.get(party.id, [])
         if not entries and not invoices:
             continue
-        summary = _summarize_client_party(entries, invoices)
+        if bank_id is not None:
+            summary = _summarize_client_party(entries, invoices)
+        else:
+            summary = _summarize_client_party_all_banks(entries, invoices)
+            entries = client_rows_with_running_balance(entries)
         grouped.append({"party": party, "entries": entries, **summary})
     return grouped
 
@@ -231,9 +266,21 @@ def group_supplier_ledger_by_party(
 ) -> list[dict]:
     """Supplier ledger grouped by party — one ledger query for all suppliers.
 
+    A party ledger view: every bank account by default, one bank with ?bank=<id>
+    (``sh_bank.get_ledger_bank_id``).
+      * one bank:  that bank's rows in date/id order with their stored running balance —
+        exactly what the page showed before for that bank.
+      * all banks: every bank's rows in combined order (``supplier_combined_sort_key``) as
+        ``SupplierLedgerViewRow``s whose balance runs across the banks (``block["combined"]``).
+    Totals and the remaining balance are sums over the rows shown, so the combined remaining
+    balance is the sum of the banks' own balances.
+
     ``parties`` may be the caller's own
     ``ShSupplierCompany.query.order_by(ShSupplierCompany.name).all()`` result from this request.
     """
+    from app.services.sh_bank import get_ledger_bank_id
+    from app.services.sh_ledger_sync import supplier_combined_rows, supplier_view_entries
+
     if parties is None:
         parties = ShSupplierCompany.query.order_by(ShSupplierCompany.name).all()
     if party_id:
@@ -241,13 +288,9 @@ def group_supplier_ledger_by_party(
     if not parties:
         return []
 
-    query = filter_by_bank(ShSupplierLedgerEntry.query, ShSupplierLedgerEntry)
-    if party_id:
-        query = query.filter(ShSupplierLedgerEntry.supplier_company_id == party_id)
+    combined = get_ledger_bank_id() is None
     entries_by_party: dict[int, list] = {}
-    for entry in query.order_by(
-        ShSupplierLedgerEntry.entry_date.asc(), ShSupplierLedgerEntry.id.asc()
-    ).all():
+    for entry in supplier_view_entries(party_id or None):
         entries_by_party.setdefault(entry.supplier_company_id, []).append(entry)
 
     grouped = []
@@ -256,7 +299,9 @@ def group_supplier_ledger_by_party(
         if not entries:
             continue
         summary = _summarize_supplier_party(entries)
-        grouped.append({"party": party, "entries": entries, **summary})
+        if combined:
+            entries = supplier_combined_rows(entries)
+        grouped.append({"party": party, "entries": entries, "combined": combined, **summary})
     return grouped
 
 

@@ -628,12 +628,20 @@ def delete_sh_ledger(entry_id):
 @login_required
 def delete_sh_client_ledger(entry_id):
     entry = ShClientLedgerEntry.query.get_or_404(entry_id)
-    return _delete_entity(
+    from app.services.sh_ledger_sync import recalculate_client_ledger_chain
+
+    client_id, bank_id = entry.sold_to_client_id, entry.bank_id
+    response = _delete_entity(
         entry,
         "ShClientLedgerEntry",
         f"Deleted client ledger entry #{entry_id}",
-        url_for("sh_main.client_ledger"),
+        # Back to the view the button was on (all banks, or ?bank=<id>).
+        _safe_next(url_for("sh_main.client_ledger")),
     )
+    # Keep the stored per-bank running balances of this client correct.
+    recalculate_client_ledger_chain(client_id, bank_id)
+    db.session.commit()
+    return response
 
 
 @stock_deletes_bp.route("/sh/payment-receipt/<int:receipt_id>", methods=["POST"])

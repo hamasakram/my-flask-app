@@ -23,10 +23,27 @@
 .sh-del-btn:hover { background: rgba(178, 30, 34, 0.18); }
 .sh-del-btn:active { transform: scale(0.94); }
 .sh-del-btn:focus-visible { outline: 2px solid #B21E22; outline-offset: 2px; }
+.sl-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: -0.35rem 0 1rem; font-size: 0.86rem; color: var(--muted); }
+.sl-scope strong { color: var(--text); }
+.sl-bank-chip { white-space: nowrap; font-size: 0.74rem; }
+.sl-bank-note { display: block; margin-top: 0.2rem; }
+.sl-breakdown { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--muted); }
+.sl-breakdown .chip { font-variant-numeric: tabular-nums; }
 </style>
 
 {{ sh_page_header('Supplier Ledger Complete', 'Full supplier account — every purchase and every payment with running balance. Print for any date range or the full history.') }}
 {{ sh_bank_selector(banks, current_bank) }}
+{% include "sh_traders/_ledger_bank_filter.html" %}
+{% set combined = not ledger_bank %}
+<p class="sl-scope sh-no-print">
+    {% if combined %}
+    <span class="chip chip-violet">All bank accounts</span>
+    <span><strong>Combined across all bank accounts</strong> — each entry shows the account it went through; the balance runs across all accounts in date order. The PDF does not name any bank.</span>
+    {% else %}
+    <span class="chip chip-blue">{{ ledger_bank.name }} only</span>
+    <span>Showing <strong>{{ ledger_bank.name }}</strong> entries only, with this account's own running balance.</span>
+    {% endif %}
+</p>
 
 {% if not suppliers %}
 <div class="callout callout-amber sh-note sh-no-print">Add <a href="{{ url_for('sh_main.suppliers') }}">supplier companies</a> first.</div>
@@ -35,6 +52,7 @@
     <h2>Generate Supplier Ledger</h2>
     <p class="field-note">Purchases from the supplier increase what you owe (CREDIT). Payments to the supplier reduce it (DEBIT). A balance in brackets means you have paid in advance.</p>
     <form method="GET" class="form-grid" id="supplier-ledger-report-form">
+        {% if ledger_bank_id %}<input type="hidden" name="bank" value="{{ ledger_bank_id }}">{% endif %}
         <div class="form-group">
             <label for="supplier_id">Supplier</label>
             <select id="supplier_id" name="supplier_id" required>
@@ -56,7 +74,7 @@
         <div class="form-actions">
             <button type="submit" class="btn btn-secondary">Preview</button>
             {% if selected_supplier_id %}
-            <a href="{{ url_for('sh_main.supplier_ledger_report_pdf', supplier_id=selected_supplier_id, date_from=date_from, date_to=date_to) }}"
+            <a href="{{ url_for('sh_main.supplier_ledger_report_pdf', supplier_id=selected_supplier_id, date_from=date_from, date_to=date_to, bank=ledger_bank_id) }}"
                target="_blank" class="btn btn-primary">Download PDF</a>
             {% endif %}
         </div>
@@ -110,6 +128,14 @@
             Complete ledger from start
             {% endif %}
         </p>
+        {% if combined and preview.bank_breakdown %}
+        <p class="sl-breakdown sl-bank sh-no-print">
+            <span>By account:</span>
+            {% for part in preview.bank_breakdown %}
+            <span class="chip chip-gray" title="{{ part.bank_name }}">{{ part.bank_name.split(' — ', 1)[0] }}&nbsp;<strong>{{ bal(part.balance, part.balance_type) }}</strong></span>
+            {% endfor %}
+        </p>
+        {% endif %}
         </div>
         <span class="chip {{ 'chip-green' if preview.closing_type == 'CR' else 'chip-amber' }}">{{ 'Advance paid' if preview.closing_type == 'CR' else 'Payable' }}&nbsp;<strong>{{ bal(preview.closing_balance, preview.closing_type) }}</strong></span>
     </div>
@@ -119,6 +145,7 @@
                 <tr>
                     {% if can_delete %}<th class="sh-col-actions" aria-label="Delete"></th>{% endif %}
                     <th>Date</th>
+                    {% if combined %}<th class="sl-bank">Bank</th>{% endif %}
                     <th>Type</th>
                     <th>No</th>
                     <th>E-#</th>
@@ -151,6 +178,9 @@
                     </td>
                     {% endif %}
                     <td class="nowrap">{{ row.date.strftime('%d-%b-%y') }}</td>
+                    {% if combined %}
+                    <td class="sl-bank">{% if row.bank_name %}<span class="chip chip-blue sl-bank-chip" title="{{ row.bank_name }}">{{ row.bank_name.split(' — ', 1)[0] }}</span>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
+                    {% endif %}
                     <td>{% if row.type %}<span class="chip chip-gray sh-type-pill">{{ row.type }}</span>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="sh-ref">{{ row.number or '—' }}</td>
                     <td class="nowrap">{{ row.extra or '—' }}</td>
@@ -165,13 +195,13 @@
                     <td class="num sh-bal">{{ bal(row.balance, row.balance_type) }}</td>
                 </tr>
                 {% else %}
-                <tr><td colspan="{{ 9 if can_delete else 8 }}" class="empty">No ledger entries for this supplier in the selected range</td></tr>
+                <tr><td colspan="{{ (9 if can_delete else 8) + (1 if combined else 0) }}" class="empty">No ledger entries for this supplier in the selected range</td></tr>
                 {% endfor %}
             </tbody>
             {% if preview.rows %}
             <tfoot>
                 <tr class="ledger-totals-row">
-                    <td colspan="{{ 6 if can_delete else 5 }}"><strong>Totals</strong></td>
+                    <td colspan="{{ (6 if can_delete else 5) + (1 if combined else 0) }}"><strong>Totals</strong></td>
                     <td class="num"><strong>{{ money(preview.total_debit) }}</strong></td>
                     <td class="num"><strong>{{ money(preview.total_credit) }}</strong></td>
                     <td class="num"><strong>{{ bal(preview.closing_balance, preview.closing_type) }}</strong></td>
@@ -204,7 +234,7 @@
                     <td>{{ loop.index }}</td>
                     <td class="nowrap">{{ row.date.strftime('%d-%b-%y') }}</td>
                     <td class="nowrap"><strong class="sh-ref">{{ row.number }}</strong>{% if row.payment.reference %}<br><small class="field-note">{{ row.payment.reference }}</small>{% endif %}</td>
-                    <td>{{ row.payment.bank_name or row.payment.method }}</td>
+                    <td>{{ row.payment.bank_name or row.payment.method }}{% if combined and not row.payment.bank_name and row.bank_name %}<small class="field-note sl-bank sl-bank-note">recorded under {{ row.bank_name }}</small>{% endif %}</td>
                     <td class="wrap">{{ row.payment.note or '—' }}</td>
                     <td>
                         {% if row.payment.proof %}
@@ -231,7 +261,7 @@
             {% endif %}
         </table>
     </div>
-    <p class="field-note sh-foot-note">Payments come from the Bank Payments Ledger (entries tagged with this supplier) and manual supplier-ledger payment entries. A screenshot counts as proof when it is for the same supplier, date and amount.</p>
+    <p class="field-note sh-foot-note">Payments come from the Bank Payments Ledger (entries tagged with this supplier) and manual supplier-ledger payment entries{% if combined %} of every bank account{% endif %}. A screenshot counts as proof when it is for the same supplier, date and amount{% if combined %} (a screenshot uploaded under the same bank as the payment is matched first){% endif %}.</p>
 </div>
 {% endif %}
 {% endif %}

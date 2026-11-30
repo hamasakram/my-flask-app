@@ -1,0 +1,27 @@
+{#
+  "All banks / one bank" switch for party ledger pages (client & supplier ledgers, reports,
+  aging). Party ledgers combine every bank by default; ?bank=<id> narrows to one bank.
+  Include with:  {% include "sh_traders/_ledger_bank_filter.html" %}
+  Needs `banks` (list of ShBank) in the context; keeps every other query-string value.
+#}
+{% set _lb_raw = request.args.get('bank', '') %}
+{% set _lb_current = _lb_raw if (banks and _lb_raw.isdigit() and (banks | selectattr('id', 'equalto', _lb_raw|int) | list)) else '' %}
+{% set _lb_args = request.args.to_dict() %}
+{% if banks and banks|length > 1 %}
+<div class="lbf" role="group" aria-label="Which bank accounts to include">
+    <span class="lbf-label">Accounts</span>
+    {% set _all_args = (request.view_args or {}).copy() %}{% set _ = _all_args.update(_lb_args) %}{% set _ = _all_args.pop('bank', None) %}
+    <a class="lbf-chip {% if not _lb_current %}is-on{% endif %}" href="{{ url_for(request.endpoint, **_all_args) }}">All banks</a>
+    {% for bank in banks %}
+    {% set _one_args = (request.view_args or {}).copy() %}{% set _ = _one_args.update(_lb_args) %}{% set _ = _one_args.update({'bank': bank.id}) %}
+    <a class="lbf-chip {% if _lb_current == bank.id|string %}is-on{% endif %}" href="{{ url_for(request.endpoint, **_one_args) }}">{{ bank.name }}</a>
+    {% endfor %}
+</div>
+<style>
+.lbf { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0 0 1rem; }
+.lbf-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted, #64748b); margin-right: 0.2rem; }
+.lbf-chip { display: inline-flex; align-items: center; padding: 0.38rem 0.85rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; text-decoration: none; color: var(--text, #1a2332); background: var(--glass-bg-soft, rgba(255,255,255,0.55)); border: 1px solid var(--glass-border, rgba(255,255,255,0.7)); }
+.lbf-chip.is-on { color: #fff; background: linear-gradient(180deg, #c8282c, #9f1d21); border-color: rgba(178,30,34,0.6); box-shadow: 0 2px 8px rgba(178,30,34,0.25); }
+@media print { .lbf { display: none !important; } }
+</style>
+{% endif %}

@@ -1,12 +1,26 @@
 {% extends "base.html" %}
-{% from "shared/macros.html" import row_actions with context %}
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
 {% from "sh_traders/invoice_line_fields.html" import invoice_line_row, invoice_line_script, party_balance_script %}
 {% block title %}Client Ledger - SH Traders{% endblock %}
+
+{#- Which bank account an entry went through (screen only; never in the PDFs). -#}
+{% macro bank_chip(bank_names, bank_id) -%}
+{%- set full = bank_names.get(bank_id) if bank_id else None -%}
+{%- if full %}<span class="chip chip-gray sh-bank-chip" title="{{ full }}">{{ full.split(' — ', 1)[0] }}</span>{% else %}<span class="sh-nil">—</span>{% endif -%}
+{%- endmacro %}
+
 {% block content %}
+{% set lb_args = {'bank': ledger_bank.id} if ledger_bank else {} %}
+<style>
+.sh-bank-chip { font-size: 0.7rem; padding: 0.1rem 0.5rem; white-space: nowrap; }
+.sh-scope-note { margin: 0.2rem 0 0.6rem; }
+.sh-save-bank { margin: -0.35rem 0 0.9rem; }
+@media print { .sh-col-bank, .sh-scope-note { display: none !important; } }
+</style>
 {{ sh_page_header('Client Ledger', 'Client-wise sales, payments received, and remaining balance') }}
 {{ sh_bank_selector(banks, current_bank) }}
+{% include "sh_traders/_ledger_bank_filter.html" %}
 
 {% if current_user.can_edit() %}
 {% if not clients %}
@@ -14,6 +28,7 @@
 {% else %}
 <div class="card highlight-card sh-no-print">
     <h2>Add Client Ledger Entry</h2>
+    {% if current_bank %}<p class="field-note sh-save-bank">New entries are saved to <strong>{{ current_bank.name }}</strong> (the bank selected above).</p>{% endif %}
     <form method="POST" class="form-grid" id="client-ledger-form">
         <div class="form-group">
             <label for="entry_date">Date</label>
@@ -43,7 +58,7 @@
         <div class="form-group">
             <label for="previous_balance">Previous Balance</label>
             <input type="number" id="previous_balance" name="previous_balance" step="1" min="0" value="0" readonly>
-            <small class="field-note">Auto-loaded from last entry for selected client</small>
+            <small class="field-note">Auto-loaded from the selected client's balance in {{ current_bank.name if current_bank else 'the selected bank' }}</small>
         </div>
         <div class="form-group">
             <label for="previous_balance_type">Previous Balance Type</label>
@@ -104,9 +119,10 @@
                 <button type="submit" class="btn btn-secondary">Sync Bank Payments</button>
             </form>
             {% endif %}
-            <a href="{{ url_for('sh_main.client_ledger_pdf') }}" target="_blank" class="btn btn-primary">Print All Clients PDF</a>
+            <a href="{{ url_for('sh_main.client_ledger_pdf', **lb_args) }}" target="_blank" class="btn btn-primary">Print All Clients PDF</a>
         </div>
     </div>
+    <p class="field-note sh-scope-note">{% if ledger_bank %}Showing only entries through <strong>{{ ledger_bank.name }}</strong>.{% else %}Combined across all bank accounts — every client's entries from every bank, balances running in date order.{% endif %}</p>
     {% if grouped_parties %}
     <table class="data-table compact sh-table">
         <thead>
@@ -125,7 +141,7 @@
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(block.total_sales) }}</td>
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(block.total_payments) }}</td>
                 <td class="num sh-bal"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(block.remaining_balance) }}<span class="sh-drcr sh-drcr-{{ block.remaining_balance_type|lower }}">{{ block.remaining_balance_type }}</span></td>
-                <td class="sh-col-pdf"><a href="{{ url_for('sh_main.client_ledger_party_pdf', client_id=block.party.id) }}" target="_blank" class="btn btn-sm btn-secondary">PDF</a></td>
+                <td class="sh-col-pdf"><a href="{{ url_for('sh_main.client_ledger_party_pdf', client_id=block.party.id, **lb_args) }}" target="_blank" class="btn btn-sm btn-secondary">PDF</a></td>
             </tr>
             {% endfor %}
         </tbody>
@@ -146,7 +162,7 @@
                 <span class="chip {{ 'chip-red' if block.remaining_balance_type != 'CR' and block.remaining_balance > 0 else 'chip-gray' }}">Remaining <strong>₨&nbsp;{{ "{:,.0f}".format(block.remaining_balance) }} {{ block.remaining_balance_type }}</strong></span>
             </div>
         </div>
-        <a href="{{ url_for('sh_main.client_ledger_party_pdf', client_id=block.party.id) }}" target="_blank" class="btn btn-secondary">Print PDF</a>
+        <a href="{{ url_for('sh_main.client_ledger_party_pdf', client_id=block.party.id, **lb_args) }}" target="_blank" class="btn btn-secondary">Print PDF</a>
     </div>
     <table class="data-table compact sh-table">
         <thead>
@@ -154,6 +170,7 @@
                 <th>Date</th>
                 <th>Ref #</th>
                 <th>Type</th>
+                <th class="sh-col-bank">Bank</th>
                 <th class="num">Amount</th>
                 <th class="num">Balance After</th>
                 <th>Notes</th>
@@ -172,20 +189,25 @@
                     <span class="chip chip-amber">Sale</span>
                     {% endif %}
                 </td>
+                <td class="sh-col-bank">{{ bank_chip(bank_names, entry.bank_id) }}</td>
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(entry.total_amount) }}</td>
                 <td class="num sh-bal"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(entry.current_balance) }}<span class="sh-drcr sh-drcr-{{ entry.current_balance_type|lower }}">{{ entry.current_balance_type }}</span></td>
                 <td class="wrap">{{ entry.notes or '—' }}</td>
                 {% if current_user.can_edit() and not entry.source_bank_ledger_id %}
-                {{ row_actions(
-                    url_for('stock_edits.edit_sh_client_ledger', entry_id=entry.id),
-                    url_for('stock_deletes.delete_sh_client_ledger', entry_id=entry.id)
-                ) }}
+                {#- Rows from any bank: edit / delete by id, then come back to this same view. -#}
+                <td class="table-actions">
+                    <a href="{{ url_for('stock_edits.edit_sh_client_ledger', entry_id=entry.id, next=request.full_path) }}" class="btn btn-sm btn-secondary">Edit</a>
+                    <form method="POST" action="{{ url_for('stock_deletes.delete_sh_client_ledger', entry_id=entry.id) }}" class="inline-action-form" onsubmit="return confirm('Delete this record permanently?');">
+                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                    </form>
+                </td>
                 {% elif current_user.can_edit() %}
                 <td class="sh-col-actions"><span class="chip chip-blue">Via Bank Ledger</span></td>
                 {% endif %}
             </tr>
             {% else %}
-            <tr><td colspan="{{ 7 if current_user.can_edit() else 6 }}" class="empty">No ledger entries for this party yet</td></tr>
+            <tr><td colspan="{{ 8 if current_user.can_edit() else 7 }}" class="empty">No ledger entries for this party yet</td></tr>
             {% endfor %}
         </tbody>
     </table>

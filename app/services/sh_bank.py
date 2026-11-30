@@ -109,3 +109,42 @@ def ensure_bank_on_create(record) -> None:
             bank_id = bank.id if bank else None
         if bank_id:
             record.bank_id = bank_id
+
+
+# ---------------------------------------------------------------------------
+# Party ledgers (clients / suppliers) are shown across ALL banks by default.
+# The owner's own records (bank payments ledger, entry forms, bank opening balances) stay
+# tied to the selected bank; only the party ledger views and their PDFs/APIs use this.
+# A page can be narrowed to one bank with ?bank=<id>; anything else means all banks.
+# ---------------------------------------------------------------------------
+
+
+def get_ledger_bank_id() -> int | None:
+    """Bank to restrict a party ledger view to, or None for all banks (the default)."""
+    from flask import request
+
+    if not has_request_context():
+        return None
+    raw = (request.values.get("bank") or "").strip()
+    if not raw.isdigit():
+        return None
+    bank = db.session.get(ShBank, int(raw))
+    return bank.id if bank else None
+
+
+def get_ledger_bank() -> ShBank | None:
+    bank_id = get_ledger_bank_id()
+    return db.session.get(ShBank, bank_id) if bank_id else None
+
+
+def filter_by_ledger_bank(query, model):
+    """Scope a party-ledger query: all banks by default, one bank when ?bank=<id> is given."""
+    bank_id = get_ledger_bank_id()
+    if bank_id is not None and hasattr(model, "bank_id"):
+        return query.filter(model.bank_id == bank_id)
+    return query
+
+
+def ledger_bank_names() -> dict[int, str]:
+    """{bank id: bank name} for showing which account an entry went through."""
+    return {bank.id: bank.name for bank in get_all_banks()}

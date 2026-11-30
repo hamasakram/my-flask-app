@@ -33,6 +33,7 @@ from app.services.sh_bank import (
     get_current_sh_bank,
     set_current_sh_bank,
 )
+from app.services.sh_bank import get_ledger_bank, get_ledger_bank_id, ledger_bank_names
 from app.services.sh_aging_report import build_customer_aging_report, generate_customer_aging_pdf
 from app.services.sh_client_ledger_report import (
     build_client_ledger_timeline,
@@ -679,6 +680,16 @@ def sync_party_ledgers():
     return redirect(request.referrer or url_for("sh_main.client_ledger"))
 
 
+def _client_ledger_bank_args() -> dict:
+    """``{"bank": id}`` when a client ledger view is narrowed to one bank, else ``{}`` (all banks).
+
+    Client ledger views (ledger page, ledger report, aging and their PDFs) combine every bank
+    by default; links and redirects carry this so the PDF / next page shows the same accounts.
+    """
+    bank_id = get_ledger_bank_id()
+    return {"bank": bank_id} if bank_id else {}
+
+
 @sh_main_bp.route("/client-ledger", methods=["GET", "POST"])
 @login_required
 def client_ledger():
@@ -694,10 +705,11 @@ def client_ledger():
             flash("Add client companies first.", "danger")
             return redirect(url_for("sh_main.clients"))
         try:
+            # Saved to the bank selected in the bank bar (the owner's own per-bank record).
             entry = build_client_ledger_from_form(request.form, current_user.id)
         except ValueError as exc:
             flash(str(exc), "danger")
-            return redirect(url_for("sh_main.client_ledger"))
+            return redirect(url_for("sh_main.client_ledger", **_client_ledger_bank_args()))
 
         log_audit(
             current_user.id,
@@ -709,7 +721,7 @@ def client_ledger():
         recalculate_client_ledger_chain(entry.sold_to_client_id, entry.bank_id)
         db.session.commit()
         flash(f"Client ledger entry {entry.reference_number} saved.", "success")
-        return redirect(url_for("sh_main.client_ledger_pdf"))
+        return redirect(url_for("sh_main.client_ledger_pdf", **_client_ledger_bank_args()))
 
     return render_template(
         "sh_traders/client_ledger.html",
@@ -718,20 +730,21 @@ def client_ledger():
         next_reference=next_client_ledger_ref(),
         banks=get_all_banks(),
         current_bank=get_current_sh_bank(),
+        ledger_bank=get_ledger_bank(),
+        bank_names=ledger_bank_names(),
     )
 
 
 @sh_main_bp.route("/client-ledger/pdf")
 @login_required
 def client_ledger_pdf():
+    # All banks unless ?bank=<id>; the PDF never names a bank (nor does its file name).
     grouped = group_client_ledger_by_party()
     output = generate_client_ledger_pdf(grouped)
-    bank = get_current_sh_bank()
-    bank_slug = (bank.name if bank else "ledger").replace(" ", "_")
     return send_file(
         output,
         as_attachment=False,
-        download_name=f"client_ledger_{bank_slug}.pdf",
+        download_name="client_ledger.pdf",
         mimetype="application/pdf",
     )
 
@@ -742,16 +755,14 @@ def client_ledger_party_pdf(client_id):
     grouped = group_client_ledger_by_party(client_id)
     if not grouped:
         flash("No ledger entries for this client.", "warning")
-        return redirect(url_for("sh_main.client_ledger"))
+        return redirect(url_for("sh_main.client_ledger", **_client_ledger_bank_args()))
     client = grouped[0]["party"]
     output = generate_client_ledger_pdf(grouped)
-    bank = get_current_sh_bank()
-    bank_slug = (bank.name if bank else "ledger").replace(" ", "_")
     client_slug = client.name.replace(" ", "_")
     return send_file(
         output,
         as_attachment=False,
-        download_name=f"client_ledger_{client_slug}_{bank_slug}.pdf",
+        download_name=f"client_ledger_{client_slug}.pdf",
         mimetype="application/pdf",
     )
 
@@ -783,6 +794,8 @@ def client_ledger_report():
         preview=preview,
         banks=get_all_banks(),
         current_bank=get_current_sh_bank(),
+        ledger_bank=get_ledger_bank(),
+        bank_names=ledger_bank_names(),
     )
 
 
@@ -796,7 +809,7 @@ def client_ledger_report_pdf():
     client_id = request.args.get("client_id", type=int)
     if not client_id:
         flash("Select a client for the ledger report.", "danger")
-        return redirect(url_for("sh_main.client_ledger_report"))
+        return redirect(url_for("sh_main.client_ledger_report", **_client_ledger_bank_args()))
 
     date_from_str = request.args.get("date_from", "").strip()
     date_to_str = request.args.get("date_to", "").strip()
@@ -822,6 +835,26 @@ def client_ledger_report_pdf():
     )
 
 
+def _supplier_ledger_scope(banks: list) -> dict:
+    """Template values for the supplier ledger views: all bank accounts by default, one bank
+    with ?bank=<id> (``ledger_bank``), and each bank's name for the per-entry labels."""
+    from app.services.sh_bank import get_ledger_bank
+
+    ledger_bank = get_ledger_bank()
+    return {
+        "ledger_bank": ledger_bank,
+        "ledger_bank_id": ledger_bank.id if ledger_bank else None,
+        "bank_names": {bank.id: bank.name for bank in banks},
+    }
+
+
+def _ledger_bank_arg():
+    """The ?bank=<id> of this request (validated), for links/redirects that keep the view."""
+    from app.services.sh_bank import get_ledger_bank_id
+
+    return get_ledger_bank_id()
+
+
 @sh_main_bp.route("/supplier-ledger-report", methods=["GET"])
 @login_required
 def supplier_ledger_report():
@@ -841,9 +874,12 @@ def supplier_ledger_report():
             date_to = _parse_date(date_to_str) if date_to_str else None
         except ValueError:
             flash("Enter valid dates.", "danger")
-            return redirect(url_for("sh_main.supplier_ledger_report", supplier_id=supplier_id))
+            return redirect(url_for(
+                "sh_main.supplier_ledger_report", supplier_id=supplier_id, bank=_ledger_bank_arg()
+            ))
         preview = build_supplier_ledger_timeline(supplier_id, date_from, date_to)
 
+    banks = get_all_banks()
     return render_template(
         "sh_traders/supplier_ledger_report.html",
         suppliers=suppliers,
@@ -851,8 +887,9 @@ def supplier_ledger_report():
         date_from=date_from_str,
         date_to=date_to_str,
         preview=preview,
-        banks=get_all_banks(),
+        banks=banks,
         current_bank=get_current_sh_bank(),
+        **_supplier_ledger_scope(banks),
     )
 
 
@@ -866,7 +903,7 @@ def supplier_ledger_report_pdf():
     supplier_id = request.args.get("supplier_id", type=int)
     if not supplier_id:
         flash("Select a supplier for the ledger report.", "danger")
-        return redirect(url_for("sh_main.supplier_ledger_report"))
+        return redirect(url_for("sh_main.supplier_ledger_report", bank=_ledger_bank_arg()))
 
     date_from_str = request.args.get("date_from", "").strip()
     date_to_str = request.args.get("date_to", "").strip()
@@ -875,7 +912,9 @@ def supplier_ledger_report_pdf():
         date_to = _parse_date(date_to_str) if date_to_str else None
     except ValueError:
         flash("Enter valid dates.", "danger")
-        return redirect(url_for("sh_main.supplier_ledger_report", supplier_id=supplier_id))
+        return redirect(url_for(
+            "sh_main.supplier_ledger_report", supplier_id=supplier_id, bank=_ledger_bank_arg()
+        ))
 
     report = build_supplier_ledger_timeline(supplier_id, date_from, date_to)
     output = generate_complete_supplier_ledger_pdf(report)
@@ -920,6 +959,8 @@ def aging_report():
         report=report,
         banks=get_all_banks(),
         current_bank=get_current_sh_bank(),
+        ledger_bank=get_ledger_bank(),
+        bank_names=ledger_bank_names(),
     )
 
 
@@ -933,7 +974,7 @@ def aging_report_pdf():
     client_id = request.args.get("client_id", type=int)
     if not client_id:
         flash("Select a client for the aging report.", "danger")
-        return redirect(url_for("sh_main.aging_report"))
+        return redirect(url_for("sh_main.aging_report", **_client_ledger_bank_args()))
 
     as_on_str = request.args.get("as_on", "").strip()
     as_on = _parse_date(as_on_str) if as_on_str else datetime.now().date()
@@ -963,10 +1004,11 @@ def supplier_ledger():
             flash("Add supplier companies first.", "danger")
             return redirect(url_for("sh_main.suppliers"))
         try:
+            # Saved to the bank selected in the bank bar (the owner's per-bank record).
             entry = build_supplier_ledger_from_form(request.form, current_user.id)
         except ValueError as exc:
             flash(str(exc), "danger")
-            return redirect(url_for("sh_main.supplier_ledger"))
+            return redirect(url_for("sh_main.supplier_ledger", bank=_ledger_bank_arg()))
 
         log_audit(
             current_user.id,
@@ -977,17 +1019,33 @@ def supplier_ledger():
         )
         recalculate_supplier_ledger_chain(entry.supplier_company_id, entry.bank_id)
         db.session.commit()
-        flash(f"Supplier ledger entry {entry.reference_number} saved.", "success")
-        return redirect(url_for("sh_main.supplier_ledger_pdf"))
+        flash(
+            f"Supplier ledger entry {entry.reference_number} saved"
+            + (f" to {entry.bank.name}." if entry.bank else "."),
+            "success",
+        )
+        return redirect(url_for("sh_main.supplier_ledger_pdf", bank=_ledger_bank_arg()))
 
+    banks = get_all_banks()
     return render_template(
         "sh_traders/supplier_ledger.html",
         grouped_parties=group_supplier_ledger_by_party(parties=suppliers),
         suppliers=suppliers,
         next_reference=next_supplier_ledger_ref(),
-        banks=get_all_banks(),
+        banks=banks,
         current_bank=get_current_sh_bank(),
+        **_supplier_ledger_scope(banks),
     )
+
+
+def _supplier_pdf_name(supplier_name: str | None = None) -> str:
+    """PDF file name — never a bank name (the owner's PDFs don't name bank accounts)."""
+    parts = ["supplier_ledger"]
+    if supplier_name:
+        parts.append(supplier_name.replace(" ", "_"))
+    if _ledger_bank_arg() is None:
+        parts.append("all_accounts")
+    return "_".join(parts) + ".pdf"
 
 
 @sh_main_bp.route("/supplier-ledger/pdf")
@@ -995,12 +1053,10 @@ def supplier_ledger():
 def supplier_ledger_pdf():
     grouped = group_supplier_ledger_by_party()
     output = generate_supplier_ledger_pdf(grouped)
-    bank = get_current_sh_bank()
-    bank_slug = (bank.name if bank else "ledger").replace(" ", "_")
     return send_file(
         output,
         as_attachment=False,
-        download_name=f"supplier_ledger_{bank_slug}.pdf",
+        download_name=_supplier_pdf_name(),
         mimetype="application/pdf",
     )
 
@@ -1011,16 +1067,13 @@ def supplier_ledger_party_pdf(supplier_id):
     grouped = group_supplier_ledger_by_party(supplier_id)
     if not grouped:
         flash("No ledger entries for this supplier.", "warning")
-        return redirect(url_for("sh_main.supplier_ledger"))
+        return redirect(url_for("sh_main.supplier_ledger", bank=_ledger_bank_arg()))
     supplier = grouped[0]["party"]
     output = generate_supplier_ledger_pdf(grouped)
-    bank = get_current_sh_bank()
-    bank_slug = (bank.name if bank else "ledger").replace(" ", "_")
-    supplier_slug = supplier.name.replace(" ", "_")
     return send_file(
         output,
         as_attachment=False,
-        download_name=f"supplier_ledger_{supplier_slug}_{bank_slug}.pdf",
+        download_name=_supplier_pdf_name(supplier.name),
         mimetype="application/pdf",
     )
 

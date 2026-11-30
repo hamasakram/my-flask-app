@@ -5,6 +5,7 @@
 {% block content %}
 {{ sh_page_header('Edit Client Ledger Entry', entry.reference_number) }}
 <div class="card sh-edit-card">
+    {% if entry.bank %}<p class="field-note">This entry is recorded in <strong>{{ entry.bank.name }}</strong>; its balances below are that bank's.</p>{% endif %}
     <form method="POST" class="form-grid" id="client-ledger-form">
         <div class="form-group">
             <label for="entry_date">Date</label>
