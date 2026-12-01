@@ -185,7 +185,7 @@
             {#- Same-day payments (from any banks) the owner combined: one row, parts listed. -#}
             <tr class="cp-row">
                 <td class="nowrap">{{ entry.entry_date.strftime('%d-%m-%Y') }}</td>
-                <td class="sh-ref">{{ entry.reference_number }}</td>
+                <td class="sh-ref">{{ entry.reference_display }}</td>
                 <td><span class="chip chip-green">Payment</span> <span class="cp-tag">Combined</span></td>
                 <td class="sh-col-bank">{% for part in entry.parts %}{{ bank_chip(bank_names, part.bank_id) }} {% endfor %}</td>
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(entry.total_amount) }}</td>

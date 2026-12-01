@@ -183,6 +183,7 @@ def build_client_ledger_timeline(
                     "number": entry.reference_number,
                     "extra": "",
                     "narration": _payment_narration(entry),
+                    "notes": entry.notes or "",
                     "debit": 0.0,
                     "credit": float(entry.total_amount or 0),
                     "bank_id": entry.bank_id,
@@ -420,10 +421,10 @@ def generate_complete_client_ledger_pdf(report: dict) -> BytesIO:
         data.append(
             [
                 Paragraph(row["date"].strftime("%d-%b-%y"), cell_style),
-                Paragraph(row["type"] or "—", cell_style),
-                Paragraph(row["number"] or "—", cell_style),
+                Paragraph(row.get("pdf_type") or row["type"] or "—", cell_style),
+                Paragraph(row.get("pdf_number") or row["number"] or "—", cell_style),
                 Paragraph(row["extra"] or "—", cell_style),
-                Paragraph(row["narration"], narr_style),
+                Paragraph(row.get("pdf_narration") or row["narration"], narr_style),
                 Paragraph(_format_money(row["debit"]), cell_style),
                 Paragraph(_format_money(row["credit"]), cell_style),
                 Paragraph(

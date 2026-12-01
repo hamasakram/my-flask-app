@@ -241,7 +241,26 @@ def _combined_payment_row(run: list) -> dict:
         + (["; ".join(notes)] if notes else [])
         + [f"Proof: {proof_text[0].lower() + proof_text[1:]}"]
     )
+    # The PDF shows the combined payment as ONE ordinary payment (owner's choice): the first
+    # part's type / number / method / bank-ledger reference, the notes, the total amount — and no
+    # "combined" or parts. The screen keeps the parts.
+    if proof_count == len(run):
+        pdf_proof = "Screenshot on file"
+    elif proof_count:
+        pdf_proof = "Partly on file"
+    else:
+        pdf_proof = "Not uploaded"
+    first_details = details[0]
+    pdf_narration = " — ".join(
+        [first_details["method_plain"]]
+        + ([first_details["reference"]] if first_details["reference"] else [])
+        + (["; ".join(notes)] if notes else [])
+        + [f"Proof: {pdf_proof[0].lower() + pdf_proof[1:]}"]
+    )
     payment = {
+        "pdf_reference": first_details["reference"],
+        "pdf_method": first_details["method_plain"],
+        "pdf_proof_text": pdf_proof,
         "method": " + ".join(_unique(item["method"] for item in details)),
         "method_plain": " + ".join(_unique(item["method_plain"] for item in details)),
         "bank_name": " + ".join(_unique(item["bank_name"] for item in details)),
@@ -259,9 +278,11 @@ def _combined_payment_row(run: list) -> dict:
         "date": first["date"],
         "type": "+".join(_unique(row["type"] for row in run)),
         "number": " + ".join(row["number"] or "—" for row in run),
+        "pdf_type": first["type"],
+        "pdf_number": first["number"],
         "extra": "",
         "narration": narration,
-        "pdf_narration": narration,
+        "pdf_narration": pdf_narration,
         "debit": sum(row["debit"] for row in run),
         "credit": 0.0,
         "is_payment": True,
@@ -560,8 +581,8 @@ def generate_complete_supplier_ledger_pdf(report: dict) -> BytesIO:
     for index, row in enumerate(report["rows"], start=1):
         data.append([
             Paragraph(row["date"].strftime("%d-%b-%y"), cell),
-            Paragraph((row["type"] or "—").replace("+", "+ "), cell),  # "BP+PY" wraps after the +
-            Paragraph(escape(row["number"] or "—"), cell),
+            Paragraph(row.get("pdf_type") or row["type"] or "—", cell),
+            Paragraph(escape(row.get("pdf_number") or row["number"] or "—"), cell),
             Paragraph(escape(row["extra"] or "—"), cell),
             Paragraph(escape(row.get("pdf_narration") or row["narration"]),
                       cell_bold if row["is_opening"] else cell),
@@ -604,10 +625,13 @@ def generate_complete_supplier_ledger_pdf(report: dict) -> BytesIO:
         pay_rows.append([
             Paragraph(str(number), cell),
             Paragraph(row["date"].strftime("%d-%b-%y"), cell),
-            Paragraph(escape(" · ".join(x for x in (row["number"], details["reference"]) if x)), cell),
-            Paragraph(escape(details["method_plain"]), cell),
+            Paragraph(escape(" · ".join(x for x in (
+                row.get("pdf_number") or row["number"], details.get("pdf_reference", details["reference"])
+            ) if x)), cell),
+            Paragraph(escape(details.get("pdf_method") or details["method_plain"]), cell),
             Paragraph(escape(details["note"] or "—"), cell),
-            Paragraph(details.get("proof_text") or ("Screenshot on file" if details["proof"] else "Not uploaded"), cell),
+            Paragraph(details.get("pdf_proof_text") or details.get("proof_text")
+                      or ("Screenshot on file" if details["proof"] else "Not uploaded"), cell),
             Paragraph(_format_money(row["debit"], blank_if_zero=False), cell_right_bold),
             Paragraph(format_supplier_balance(row["balance"], row["balance_type"]), cell_right),
         ])

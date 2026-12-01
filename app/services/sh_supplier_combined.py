@@ -21,8 +21,9 @@ class CombinedSupplierPaymentRow:
 
     Reads like a ledger entry for the page and the grouped PDF builder: the amount is the sum of
     the parts and the balance is the last part's running balance (the parts are consecutive, so
-    that is the balance after all of them). ``reference_number`` puts one reference per line for
-    the PDF table cell; the page shows ``reference_display`` and lists ``parts``.
+    that is the balance after all of them). PDFs read it like ONE ordinary payment: ``reference_number``
+    is the first part's reference and nothing says "combined" (owner's choice). The page shows
+    ``reference_display`` (all parts' references) and lists ``parts``.
     """
 
     is_combined = True
@@ -45,9 +46,10 @@ class CombinedSupplierPaymentRow:
         self.current_balance_type = last.current_balance_type
         refs = [part.reference_number or "—" for part in parts]
         self.reference_display = " + ".join(refs)
-        self.reference_number = " +\n".join(refs)
+        self.reference_number = first.reference_number
         self.bank_ids = list(dict.fromkeys(part.bank_id for part in parts))
-        self.notes = f"Combined payment ({len(parts)} parts)"
+        notes = [(part.notes or "").strip() for part in parts]
+        self.notes = "; ".join(dict.fromkeys(note for note in notes if note))
 
 
 def merge_supplier_rows(rows: list, supplier_id: int, combined: set) -> tuple[list, dict]:

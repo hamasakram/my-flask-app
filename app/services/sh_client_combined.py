@@ -30,6 +30,8 @@ class CombinedClientLedgerRow:
 
     Has the attributes the Client Ledger page and ``_build_grouped_ledger_pdf`` read from a
     ledger entry; ``parts`` are the original rows (each keeps its own edit/delete on screen).
+    PDFs read it like ONE ordinary payment: ``reference_number`` is the first part's reference and
+    nothing says "combined" (owner's choice); the page shows ``reference_display``.
     """
 
     is_combined = True
@@ -45,13 +47,15 @@ class CombinedClientLedgerRow:
         self.parts = parts
         self.entry_date = first.entry_date
         self.sold_to_client_id = first.sold_to_client_id
-        self.reference_number = " + ".join(part.reference_number for part in parts)
+        self.reference_display = " + ".join(part.reference_number for part in parts)
+        self.reference_number = first.reference_number
         self.total_amount = sum(float(part.total_amount or 0) for part in parts)
         self.previous_balance = first.previous_balance
         self.previous_balance_type = first.previous_balance_type
         self.current_balance = last.current_balance
         self.current_balance_type = last.current_balance_type
-        self.notes = f"Combined payment ({len(parts)} parts)"
+        notes = [(part.notes or "").strip() for part in parts]
+        self.notes = "; ".join(dict.fromkeys(note for note in notes if note))
 
 
 def _is_ledger_payment(entry) -> bool:
@@ -118,12 +122,18 @@ def merge_client_report_rows(client_id: int, rows: list[dict], combined: set) ->
         for row in run:
             if row["type"] not in types:
                 types.append(row["type"])
+        # PDF: one ordinary payment (first part's type and number; the parts' own notes, else the
+        # first part's usual narration) — no "combined" and no parts. The screen keeps the parts.
+        notes = list(dict.fromkeys(row["notes"].strip() for row in run if (row.get("notes") or "").strip()))
         merged.append(
             {
                 "sort_key": run[0].get("sort_key"),
                 "date": run[0]["date"],
                 "type": "+".join(types),
                 "number": " + ".join(row["number"] for row in run if row["number"]),
+                "pdf_type": run[0]["type"],
+                "pdf_number": run[0]["number"],
+                "pdf_narration": "; ".join(notes) if notes else run[0]["narration"],
                 "extra": "",
                 "narration": f"Combined payment ({len(run)} parts) — "
                 + " + ".join(f"{_report_part_label(row)}: {_money(row['credit'])}" for row in run),

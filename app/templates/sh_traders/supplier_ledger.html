@@ -199,7 +199,7 @@
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(entry.total_amount) }}</td>
                 <td class="num sh-bal"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(entry.current_balance) }}<span class="sh-drcr sh-drcr-{{ entry.current_balance_type|lower }}">{{ entry.current_balance_type }}</span></td>
                 <td class="wrap">
-                    {{ entry.notes }}
+                    One payment of {{ entry.parts|length }} parts:
                     <ul class="cp-parts">
                         {% for part in entry.parts %}
                         <li>
