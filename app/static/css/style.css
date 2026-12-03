@@ -1,10 +1,14 @@
 /* ==========================================================================
-   RN COLOUR — "Liquid Glass" design system
+   RN COLOUR — "Rose Silk" design system (built on the earlier liquid-glass system)
    --------------------------------------------------------------------------
-   One light glass theme (Apple iOS / macOS 26 style) for every module.
+   One light theme for every module: frosted satin panels over a slowly flowing
+   rose-silk background.
 
    HOW IT IS BUILT
-   - A fixed gradient "scene" (body::before / body::after) sits behind everything.
+   - Background: <canvas id="silk-bg"> (static/js/silk-bg.js, WebGL, ~24 fps, drawn at
+     about a third of screen resolution, paused in hidden tabs, still for reduced motion).
+     body::before is a still CSS rose-silk gradient underneath, shown when WebGL is
+     unavailable and while the canvas starts. Both are hidden in print.
    - Container surfaces (sidebar, top bar, module switcher, .card, .stat-card,
      .module-card, .login-card, .flash, .table-wrap, .glass*) are translucent
      white with a backdrop blur, a white inner highlight, a faint dark outer edge,
@@ -41,41 +45,42 @@
     --brand-black: #1a1a1a;          /* logo black */
     --primary: #b21e22;              /* primary action colour (= brand red) */
     --primary-dark: #8f181b;         /* pressed / hover primary */
-    --text: #161d2b;                 /* body text — near-black for AA on glass */
-    --muted: #4f5a6d;                /* secondary text (≈6:1 on white glass) */
+    --text: #23161b;                 /* body text — warm near-black for AA on satin */
+    --muted: #5d4a51;                /* secondary text (≈7:1 on satin panels) */
     --green: #059669;                /* positive / received */
     --orange: #d97706;               /* warning / used */
     --red: #dc2626;                  /* negative / low stock */
     --blue: #2563eb;                 /* info / links */
     --violet: #7c3aed;               /* extra accent */
-    --bg: #f5eff0;                   /* scene base colour (old solid page background) */
-    --surface: rgba(255, 255, 255, 0.80);   /* old "white card" colour — now strong glass */
-    --border: rgba(23, 30, 48, 0.11);       /* old 1px border colour — now a soft hairline */
-    --sidebar: rgba(255, 255, 255, 0.58);   /* sidebar glass fill (was dark navy) */
-    --sidebar-text: #2a3244;                /* sidebar link text (was light-on-dark) */
+    --bg: #f6e1e2;                   /* rose silk base colour (old solid page background) */
+    --surface: rgba(255, 250, 250, 0.84);   /* old "white card" colour — now strong satin */
+    --border: rgba(92, 28, 40, 0.11);       /* old 1px border colour — now a soft rose hairline */
+    --sidebar: rgba(255, 247, 247, 0.66);   /* sidebar satin fill */
+    --sidebar-text: #3a2a30;                /* sidebar link text */
     --shadow: var(--glass-shadow);          /* old card shadow name */
 
     /* ---- Glass surfaces ---- */
-    --glass-bg: rgba(255, 255, 255, 0.62);         /* standard panel fill */
-    --glass-bg-strong: rgba(255, 255, 255, 0.80);  /* denser panel (dense data, sticky bars, login card) */
-    --glass-bg-soft: rgba(255, 255, 255, 0.42);    /* nested blocks inside a panel (no blur) */
-    --glass-bg-solid: rgba(253, 252, 252, 0.96);   /* fallback when blur is unavailable / reduced transparency */
-    --glass-border: rgba(255, 255, 255, 0.70);     /* 1px inner highlight border */
-    --glass-edge: rgba(26, 32, 52, 0.08);          /* faint dark outer edge (drawn as a 1px shadow ring) */
-    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);   /* top specular line */
-    --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.14) 30%, rgba(255, 255, 255, 0) 62%); /* top sheen layer */
-    --glass-blur: blur(22px) saturate(175%);       /* backdrop for panels */
-    --glass-blur-strong: blur(28px) saturate(180%);/* backdrop for sidebar / top bars / sheets */
-    --glass-shadow: 0 0 0 1px var(--glass-edge), 0 1px 2px rgba(26, 32, 52, 0.05), 0 10px 28px -8px rgba(40, 30, 60, 0.14), 0 28px 56px -32px rgba(110, 30, 50, 0.18);
-    --glass-shadow-lg: 0 0 0 1px var(--glass-edge), 0 2px 6px rgba(26, 32, 52, 0.06), 0 24px 60px -16px rgba(40, 30, 60, 0.24);
-    --glass-shadow-sm: 0 0 0 1px var(--glass-edge), 0 1px 2px rgba(26, 32, 52, 0.06), 0 4px 12px -6px rgba(40, 30, 60, 0.14);
+    --glass-bg: rgba(255, 248, 248, 0.72);         /* standard satin panel fill */
+    --glass-bg-strong: rgba(255, 250, 250, 0.86);  /* denser panel (dense data, sticky bars, login card) */
+    --glass-bg-soft: rgba(255, 251, 251, 0.50);    /* nested blocks inside a panel (no blur) */
+    --glass-bg-solid: rgba(255, 250, 250, 0.97);   /* fallback when blur is unavailable / reduced transparency */
+    --glass-border: rgba(255, 255, 255, 0.78);     /* 1px inner highlight border */
+    --glass-edge: rgba(110, 30, 45, 0.09);         /* faint rose outer edge (drawn as a 1px shadow ring) */
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);   /* top specular line */
+    /* satin sheen: a soft diagonal light band, like light on folded fabric */
+    --glass-sheen: linear-gradient(120deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.16) 26%, rgba(255, 255, 255, 0) 48%, rgba(255, 226, 230, 0.20) 76%, rgba(255, 255, 255, 0.34) 100%);
+    --glass-blur: blur(18px) saturate(140%);       /* backdrop for panels */
+    --glass-blur-strong: blur(24px) saturate(150%);/* backdrop for sidebar / top bars / sheets */
+    --glass-shadow: 0 0 0 1px var(--glass-edge), 0 1px 2px rgba(90, 20, 35, 0.05), 0 10px 28px -8px rgba(120, 25, 45, 0.16), 0 28px 56px -32px rgba(150, 30, 50, 0.20);
+    --glass-shadow-lg: 0 0 0 1px var(--glass-edge), 0 2px 6px rgba(90, 20, 35, 0.06), 0 24px 60px -16px rgba(120, 25, 45, 0.26);
+    --glass-shadow-sm: 0 0 0 1px var(--glass-edge), 0 1px 2px rgba(90, 20, 35, 0.06), 0 4px 12px -6px rgba(120, 25, 45, 0.16);
 
     /* ---- Lines, fields, focus ---- */
-    --line: rgba(23, 30, 48, 0.08);          /* table/divider hairline */
-    --line-strong: rgba(23, 30, 48, 0.15);   /* stronger hairline (inputs, outlines) */
-    --field-bg: rgba(255, 255, 255, 0.74);   /* input / select fill */
-    --field-bg-focus: rgba(255, 255, 255, 0.95);
-    --field-border: rgba(23, 30, 48, 0.15);
+    --line: rgba(92, 28, 40, 0.09);          /* table/divider hairline */
+    --line-strong: rgba(92, 28, 40, 0.17);   /* stronger hairline (inputs, outlines) */
+    --field-bg: rgba(255, 252, 252, 0.80);   /* input / select fill */
+    --field-bg-focus: rgba(255, 255, 255, 0.97);
+    --field-border: rgba(92, 28, 40, 0.17);
     --focus: #3b82f6;                        /* focus colour */
     --focus-ring: 0 0 0 4px rgba(59, 130, 246, 0.20);
 
@@ -143,23 +148,31 @@ body::after {
     pointer-events: none;
     z-index: -1;
 }
+/* Scene: still rose-silk folds (shown under the canvas; the whole background without WebGL) */
 body::before {
     inset: 0;
     background:
-        radial-gradient(52% 46% at 6% 4%, rgba(198, 40, 48, 0.24) 0%, rgba(198, 40, 48, 0) 70%),
-        radial-gradient(46% 42% at 96% 6%, rgba(118, 92, 230, 0.20) 0%, rgba(118, 92, 230, 0) 70%),
-        radial-gradient(50% 50% at 92% 96%, rgba(240, 120, 150, 0.18) 0%, rgba(240, 120, 150, 0) 72%),
-        radial-gradient(54% 50% at 2% 98%, rgba(70, 140, 235, 0.17) 0%, rgba(70, 140, 235, 0) 72%),
-        linear-gradient(160deg, #fbf5f0 0%, #f6eff3 42%, #eff0f9 100%);
+        linear-gradient(118deg, rgba(255, 255, 255, 0) 12%, rgba(255, 255, 255, 0.55) 24%, rgba(255, 255, 255, 0) 36%),
+        linear-gradient(118deg, rgba(200, 80, 92, 0) 36%, rgba(200, 80, 92, 0.24) 50%, rgba(200, 80, 92, 0) 64%),
+        linear-gradient(118deg, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.45) 72%, rgba(255, 255, 255, 0) 84%),
+        linear-gradient(118deg, rgba(200, 80, 92, 0) 80%, rgba(200, 80, 92, 0.18) 94%, rgba(200, 80, 92, 0) 100%),
+        linear-gradient(160deg, #fcefef 0%, #f5dadc 46%, #f9e6e6 100%);
 }
-/* Scene: soft drifting blobs (animated only on desktop, see Motion section) */
-body::after {
-    inset: -15vmax;
-    background:
-        radial-gradient(30vmax 26vmax at 30% 30%, rgba(255, 196, 160, 0.30) 0%, rgba(255, 196, 160, 0) 70%),
-        radial-gradient(28vmax 24vmax at 72% 62%, rgba(150, 120, 255, 0.16) 0%, rgba(150, 120, 255, 0) 70%),
-        radial-gradient(26vmax 22vmax at 56% 18%, rgba(230, 60, 80, 0.10) 0%, rgba(230, 60, 80, 0) 70%);
+body::after { display: none; }
+
+/* Scene: flowing rose silk (static/js/silk-bg.js). Fades in on its first frame. */
+#silk-bg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    pointer-events: none;
+    display: block;
+    opacity: 0;
+    transition: opacity 0.9s var(--ease, ease);
 }
+#silk-bg.is-on { opacity: 1; }
 
 a { color: #1d4fc4; text-underline-offset: 2px; }
 a:hover { color: #163c99; }
@@ -533,6 +546,15 @@ select.module-switch-select,
     line-height: 1.15;
 }
 .page-subtitle { margin: 0; color: var(--muted); font-size: 0.95rem; }
+/* Text that sits straight on the silk (page titles, subtitles, labels above panels): a little
+   darker, with a soft light halo, so it stays readable over the deeper rose folds. */
+.page-header h1 { text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 18px rgba(255, 236, 238, 0.9); }
+.page-header p,
+.page-subtitle,
+.lbf-label {
+    color: #3c2830;
+    text-shadow: 0 0 2px rgba(255, 255, 255, 0.85), 0 0 10px rgba(255, 238, 240, 0.95), 0 1px 0 rgba(255, 255, 255, 0.6);
+}
 /* Headers written as <h1> + <p> directly (no wrapper div): stack them */
 .page-header:has(> h1) { display: block; }
 .page-header:has(> h1) > .header-actions,
@@ -1872,14 +1894,17 @@ input.job-search, .job-search { font-size: 0.85rem; padding: 0.45rem 0.75rem; mi
 /* ==========================================================================
    Motion
    ========================================================================== */
-@keyframes scene-drift {
-    0%   { transform: translate3d(0, 0, 0) scale(1); }
-    50%  { transform: translate3d(3vmax, -2vmax, 0) scale(1.06); }
-    100% { transform: translate3d(-2vmax, 2vmax, 0) scale(1.02); }
-}
-/* Only desktop pointers get the drifting scene (keeps iPhone scrolling cheap) */
-@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-    body::after { animation: scene-drift 60s ease-in-out infinite alternate; will-change: transform; }
+/* The silk moves on its canvas (silk-bg.js). Phones and tablets: no live backdrop blur over
+   the moving silk (re-blurring every frame drains batteries) — the satin panels are a little
+   more opaque instead, which looks the same over soft silk. */
+@media (max-width: 860px), (hover: none) {
+    :root {
+        --glass-blur: none;
+        --glass-blur-strong: none;
+        --glass-bg: rgba(255, 248, 248, 0.84);
+        --glass-bg-strong: rgba(255, 250, 250, 0.92);
+        --sidebar: rgba(255, 247, 247, 0.92);
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
@@ -1915,7 +1940,7 @@ input.job-search, .job-search { font-size: 0.85rem; padding: 0.45rem 0.75rem; mi
    Print: plain paper
    ========================================================================== */
 @media print {
-    body::before, body::after, .sidebar, .mobile-topbar, .nav-scrim, .module-switcher { display: none !important; }
+    body::before, body::after, #silk-bg, .sidebar, .mobile-topbar, .nav-scrim, .module-switcher { display: none !important; }
     html, body { background: #fff !important; }
     main.with-sidebar { margin: 0; padding: 0; }
     .card, .stat-card, .glass, .glass-strong, .table-wrap, .toolbar {
