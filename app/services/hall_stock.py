@@ -435,17 +435,44 @@ def in_hall_count_last_purchase_id() -> int:
     return _cached_setting_id("_in_hall_count_last_purchase_id", "in_hall_count_last_purchase_id")
 
 
+def machine_count_last_id() -> int:
+    """Id of the last transfer/usage made before the latest Machine Hall count (3 Dec 2026; 0 if none)."""
+    return _cached_setting_id("_machine_count_last_id", "machine_count_last_movement_id")
+
+
+def machine_count_last_purchase_id() -> int:
+    """Id of the last Material Purchase recorded before the latest Machine Hall count (0 if none)."""
+    return _cached_setting_id("_machine_count_last_purchase_id", "machine_count_last_purchase_id")
+
+
+def _in_hall_side_counted(movement: HallStockMovement) -> bool:
+    """In Hall was counted after this record (any count that covered In Hall)."""
+    return bool(movement.id) and movement.id <= max(stock_count_last_id(), in_hall_count_last_id())
+
+
+def _machine_side_counted(movement: HallStockMovement) -> bool:
+    """Machine Hall was counted after this record (any count that covered Machine Hall)."""
+    return bool(movement.id) and movement.id <= max(stock_count_last_id(), machine_count_last_id())
+
+
 def is_before_in_hall_count(movement: HallStockMovement) -> bool:
-    """True for transfers made before the In Hall-only count: the counted In Hall rows already
-    reflect them, so deleting one takes the KG off Machine Hall but does not put it back into
-    In Hall (Machine Hall was not recounted)."""
-    return bool(movement.id) and movement.id <= in_hall_count_last_id()
+    """Transfer made before an In Hall count: the counted In Hall rows already reflect it, so
+    deleting it must not put the KG back into In Hall."""
+    return _in_hall_side_counted(movement)
+
+
+def is_before_machine_count(movement: HallStockMovement) -> bool:
+    """Transfer/usage made before a Machine Hall count: the counted Machine Hall rows already
+    reflect it, so deleting it must not change Machine Hall."""
+    return _machine_side_counted(movement)
 
 
 def is_before_stock_count(movement: HallStockMovement) -> bool:
-    """True for transfers/usage recorded before the stock count. The counted rows already
-    reflect them, so deleting such a record must not move any stock."""
-    return bool(movement.id) and movement.id <= stock_count_last_id()
+    """True when every hall the record touched was counted after it (usage: Machine Hall;
+    transfer: both halls). The counted rows already reflect it, so deleting it moves no stock."""
+    if movement.movement_type == HallStockMovement.TYPE_USED:
+        return _machine_side_counted(movement)
+    return _in_hall_side_counted(movement) and _machine_side_counted(movement)
 
 
 def _delete_history_only(movement: HallStockMovement) -> dict:
@@ -474,6 +501,7 @@ def undo_transfer(movement: HallStockMovement, user_id: int | None = None) -> di
     rolls = float(movement.rolls or 0)
     name = movement.material_name
     in_hall_counted = is_before_in_hall_count(movement)
+    machine_counted = is_before_machine_count(movement)
 
     dest = db.session.get(HallStockItem, movement.dest_item_id) if movement.dest_item_id else None
     if dest is None or dest.location != HallStockItem.LOCATION_MACHINE:
@@ -481,7 +509,9 @@ def undo_transfer(movement: HallStockMovement, user_id: int | None = None) -> di
             HallStockItem.LOCATION_MACHINE, name, movement.material_type or "",
             movement.size or "", movement.micron or "",
         )
-    if dest is not None:
+    if machine_counted:
+        dest = None  # Machine Hall was counted after this transfer: its count already reflects it.
+    elif dest is not None:
         left = float(dest.kg or 0)
         if kg > left + 0.0001:
             raise ValueError(
@@ -542,7 +572,7 @@ def undo_transfer(movement: HallStockMovement, user_id: int | None = None) -> di
     db.session.flush()
     return {
         "name": name, "kg": kg, "rolls": rolls, "removed_machine_row": removed_machine_row,
-        "in_hall_unchanged": in_hall_counted,
+        "in_hall_unchanged": in_hall_counted, "machine_unchanged": machine_counted,
     }
 
 

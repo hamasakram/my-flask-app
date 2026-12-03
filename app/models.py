@@ -365,6 +365,13 @@ class HallStockMovement(db.Model):
 
         return is_before_in_hall_count(self)
 
+    @property
+    def before_machine_count(self) -> bool:
+        """Transfer made before a Machine Hall count: deleting it doesn't change Machine Hall."""
+        from app.services.hall_stock import is_before_machine_count
+
+        return is_before_machine_count(self)
+
     source_item = db.relationship("HallStockItem", foreign_keys=[source_item_id])
     dest_item = db.relationship("HallStockItem", foreign_keys=[dest_item_id])
     created_by = db.relationship("User", foreign_keys=[created_by_id])
@@ -400,19 +407,20 @@ class HallStockPurchase(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
     @property
-    def before_in_hall_count(self) -> bool:
-        """An In Hall purchase recorded before the In Hall stock count (3 Dec 2026): the counted
-        rows already include it, so deleting it removes the record only."""
-        from app.services.hall_stock import in_hall_count_last_purchase_id
+    def before_count(self) -> bool:
+        """Recorded before the latest stock count of its hall (3 Dec 2026): the counted rows
+        already include it, so deleting it removes the record only."""
+        from app.services.hall_stock import in_hall_count_last_purchase_id, machine_count_last_purchase_id
 
-        # The count import unlinked every earlier In Hall purchase (item_id None); new purchases are
-        # always linked to their row, so an id reused by SQLite can't look "before the count".
-        return (
-            self.location == HallStockItem.LOCATION_IN_HALL
-            and self.item_id is None
-            and bool(self.id)
-            and self.id <= in_hall_count_last_purchase_id()
-        )
+        # The count imports unlinked every earlier purchase of that hall (item_id None); new
+        # purchases are always linked to their row, so an id reused by SQLite can't qualify.
+        if self.item_id is not None or not self.id:
+            return False
+        if self.location == HallStockItem.LOCATION_IN_HALL:
+            return self.id <= in_hall_count_last_purchase_id()
+        if self.location == HallStockItem.LOCATION_MACHINE:
+            return self.id <= machine_count_last_purchase_id()
+        return False
 
     item = db.relationship("HallStockItem", foreign_keys=[item_id])
     created_by = db.relationship("User", foreign_keys=[created_by_id])
