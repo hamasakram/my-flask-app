@@ -819,6 +819,7 @@ def ensure_schema():
     backfill_status_snapshots()
 
     from app.services.hall_stock_import import (
+        replace_in_hall_stock_dec_2026,
         replace_in_hall_stock_nov_2026,
         replace_machine_hall_stock_nov_2026,
     )
@@ -830,6 +831,7 @@ def ensure_schema():
         replace_in_hall_stock_nov_2026,
         replace_machine_hall_stock_nov_2026,
         replace_ink_stock_nov_2026,
+        replace_in_hall_stock_dec_2026,  # after the Nov steps: In Hall count of 3 Dec 2026
     ):
         try:
             one_time()

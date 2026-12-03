@@ -593,7 +593,7 @@
                     {% if can_edit %}
                     <td data-cell="actions" class="pu-actions-cell">
                         <form method="POST" action="{{ url_for('materials.delete_hall_purchase', purchase_id=p.id) }}"
-                              onsubmit="return confirm({{ ('Delete this purchase? ' ~ num(p.kg) ~ ' kg of ' ~ p.material_name ~ ' will be taken back out of ' ~ p.location_label ~ '.')|tojson|forceescape }});">
+                              onsubmit="return confirm({{ (('Delete this purchase record? It was recorded before the In Hall stock count, so stock will not change.') if p.before_in_hall_count else ('Delete this purchase? ' ~ num(p.kg) ~ ' kg of ' ~ p.material_name ~ ' will be taken back out of ' ~ p.location_label ~ '.'))|tojson|forceescape }});">
                             {% for k, v in filter_args.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
                             <button type="submit" class="ih-act ih-act-del" aria-label="Delete purchase of {{ num(p.kg) }} kg {{ label }}">Delete</button>
                         </form>

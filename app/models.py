@@ -358,6 +358,13 @@ class HallStockMovement(db.Model):
 
         return is_before_stock_count(self)
 
+    @property
+    def before_in_hall_count(self) -> bool:
+        """Transfer made before the In Hall-only count: deleting it only changes Machine Hall."""
+        from app.services.hall_stock import is_before_in_hall_count
+
+        return is_before_in_hall_count(self)
+
     source_item = db.relationship("HallStockItem", foreign_keys=[source_item_id])
     dest_item = db.relationship("HallStockItem", foreign_keys=[dest_item_id])
     created_by = db.relationship("User", foreign_keys=[created_by_id])
@@ -391,6 +398,21 @@ class HallStockPurchase(db.Model):
     notes = db.Column(db.Text)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    @property
+    def before_in_hall_count(self) -> bool:
+        """An In Hall purchase recorded before the In Hall stock count (3 Dec 2026): the counted
+        rows already include it, so deleting it removes the record only."""
+        from app.services.hall_stock import in_hall_count_last_purchase_id
+
+        # The count import unlinked every earlier In Hall purchase (item_id None); new purchases are
+        # always linked to their row, so an id reused by SQLite can't look "before the count".
+        return (
+            self.location == HallStockItem.LOCATION_IN_HALL
+            and self.item_id is None
+            and bool(self.id)
+            and self.id <= in_hall_count_last_purchase_id()
+        )
 
     item = db.relationship("HallStockItem", foreign_keys=[item_id])
     created_by = db.relationship("User", foreign_keys=[created_by_id])

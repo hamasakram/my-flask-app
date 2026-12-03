@@ -391,14 +391,29 @@ def transfer_to_machine_hall(form, user_id: int | None) -> HallStockMovement:
 _STOCK_COUNT_G_KEY = "_hall_stock_count_last_id"
 
 
-def _read_stock_count_last_id() -> int:
+def _read_stock_count_last_id(key: str = "hall_stock_count_last_movement_id") -> int:
     from app.models import AppSetting
 
-    setting = AppSetting.query.filter_by(key="hall_stock_count_last_movement_id").first()
+    setting = AppSetting.query.filter_by(key=key).first()
     try:
         return int(setting.value) if setting else 0
     except ValueError:
         return 0
+
+
+def _cached_setting_id(g_key: str, setting_key: str) -> int:
+    from flask import g, has_request_context, request
+
+    if not has_request_context():
+        return _read_stock_count_last_id(setting_key)
+    # Tied to this request object: g can outlive a request when an app context was already
+    # pushed (scripts/tests), and the value must never carry over to another request.
+    current = request._get_current_object()
+    cached = g.get(g_key)
+    if cached is None or cached[0] is not current:
+        cached = (current, _read_stock_count_last_id(setting_key))
+        setattr(g, g_key, cached)
+    return cached[1]
 
 
 def stock_count_last_id() -> int:
@@ -407,18 +422,24 @@ def stock_count_last_id() -> int:
     Read once per request (the In Hall / Machine Hall pages ask for it on every history row);
     the setting is only written by the one-time stock count import at start-up.
     """
-    from flask import g, has_request_context, request
+    return _cached_setting_id(_STOCK_COUNT_G_KEY, "hall_stock_count_last_movement_id")
 
-    if not has_request_context():
-        return _read_stock_count_last_id()
-    # Tied to this request object: g can outlive a request when an app context was already
-    # pushed (scripts/tests), and the value must never carry over to another request.
-    current = request._get_current_object()
-    cached = g.get(_STOCK_COUNT_G_KEY)
-    if cached is None or cached[0] is not current:
-        cached = (current, _read_stock_count_last_id())
-        setattr(g, _STOCK_COUNT_G_KEY, cached)
-    return cached[1]
+
+def in_hall_count_last_id() -> int:
+    """Id of the last transfer made before the latest In Hall-only count (3 Dec 2026; 0 if none)."""
+    return _cached_setting_id("_in_hall_count_last_id", "in_hall_count_last_movement_id")
+
+
+def in_hall_count_last_purchase_id() -> int:
+    """Id of the last Material Purchase recorded before the latest In Hall-only count (0 if none)."""
+    return _cached_setting_id("_in_hall_count_last_purchase_id", "in_hall_count_last_purchase_id")
+
+
+def is_before_in_hall_count(movement: HallStockMovement) -> bool:
+    """True for transfers made before the In Hall-only count: the counted In Hall rows already
+    reflect them, so deleting one takes the KG off Machine Hall but does not put it back into
+    In Hall (Machine Hall was not recounted)."""
+    return bool(movement.id) and movement.id <= in_hall_count_last_id()
 
 
 def is_before_stock_count(movement: HallStockMovement) -> bool:
@@ -452,6 +473,7 @@ def undo_transfer(movement: HallStockMovement, user_id: int | None = None) -> di
     kg = float(movement.gross_kg or 0)
     rolls = float(movement.rolls or 0)
     name = movement.material_name
+    in_hall_counted = is_before_in_hall_count(movement)
 
     dest = db.session.get(HallStockItem, movement.dest_item_id) if movement.dest_item_id else None
     if dest is None or dest.location != HallStockItem.LOCATION_MACHINE:
@@ -481,7 +503,9 @@ def undo_transfer(movement: HallStockMovement, user_id: int | None = None) -> di
             movement.size or "", movement.micron or "",
         )
     moved_rolls = load_rolls(movement.roll_weights)
-    if source is not None:
+    if in_hall_counted:
+        pass  # In Hall was counted after this transfer: its count already reflects it.
+    elif source is not None:
         source.kg = _add_optional(source.kg, kg)
         if rolls:
             source.rolls_left = _add_optional(source.rolls_left, rolls)
@@ -516,7 +540,10 @@ def undo_transfer(movement: HallStockMovement, user_id: int | None = None) -> di
             db.session.delete(dest)
             removed_machine_row = True
     db.session.flush()
-    return {"name": name, "kg": kg, "rolls": rolls, "removed_machine_row": removed_machine_row}
+    return {
+        "name": name, "kg": kg, "rolls": rolls, "removed_machine_row": removed_machine_row,
+        "in_hall_unchanged": in_hall_counted,
+    }
 
 
 def record_machine_usage(form, user_id: int | None) -> HallStockMovement:

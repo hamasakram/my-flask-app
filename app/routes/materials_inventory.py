@@ -521,6 +521,13 @@ def delete_hall_transfer(movement_id):
             "success",
         )
         return redirect(url_for("materials.in_hall_stock"))
+    if result.get("in_hall_unchanged"):
+        flash(
+            f"Transfer deleted: {result['kg']:,.3f} kg{rolls} of {result['name']} removed from Machine Hall. "
+            "It was made before the In Hall stock count, so In Hall stock was not changed.",
+            "success",
+        )
+        return redirect(url_for("materials.in_hall_stock"))
     flash(
         f"Transfer deleted: {result['kg']:,.3f} kg{rolls} of {result['name']} moved back to In Hall "
         "and removed from Machine Hall.",
@@ -763,7 +770,13 @@ def delete_hall_purchase(purchase_id):
         db.session.rollback()
         flash(str(exc), "danger")
         return redirect(url_for("materials.hall_purchases", **back_args))
-    if result.get("history_only"):
+    if result.get("before_count"):
+        flash(
+            f"Purchase record deleted ({result['name']}). It was recorded before the In Hall stock count, "
+            "so In Hall stock was not changed.",
+            "success",
+        )
+    elif result.get("history_only"):
         flash(
             f"Purchase record deleted. {result['name']} is no longer in {result['hall']} stock, "
             "so no stock was changed.",

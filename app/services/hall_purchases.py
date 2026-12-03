@@ -130,6 +130,15 @@ def delete_purchase(purchase: HallStockPurchase) -> dict:
     name = purchase.material_name
     hall = LOCATIONS.get(purchase.location, "the hall")
 
+    if purchase.before_in_hall_count:
+        # Bought before the In Hall stock count: the counted rows already include it.
+        db.session.delete(purchase)
+        db.session.flush()
+        return {
+            "name": name, "kg": kg, "rolls": rolls, "hall": hall,
+            "removed_row": False, "history_only": True, "before_count": True,
+        }
+
     item = db.session.get(HallStockItem, purchase.item_id) if purchase.item_id else None
     if item is None or item.location != purchase.location:
         item = find_matching_item(

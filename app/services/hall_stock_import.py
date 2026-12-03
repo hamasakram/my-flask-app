@@ -1,4 +1,4 @@
-"""One-time replacement of In Hall stock with the count of 16 Nov 2026.
+"""One-time replacements of hall stock with counts (In Hall 16 Nov + 3 Dec 2026, Machine Hall 16 Nov).
 
 Runs once at start-up (flag in app_settings). Before removing the old In Hall rows it saves
 a full copy of them in data_backups (key IN_HALL_BACKUP_KEY), and keeps transfer history:
@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 
 from app import db
-from app.models import AppSetting, DataBackup, HallStockItem, HallStockMovement
+from app.models import AppSetting, DataBackup, HallStockItem, HallStockMovement, HallStockPurchase
 from app.services.hall_stock import dump_rolls, parse_roll_spec
 
 FLAG_KEY = "in_hall_replaced_2026_11_16"
@@ -254,4 +254,176 @@ def replace_machine_hall_stock_nov_2026() -> None:
     else:
         db.session.add(AppSetting(key=STOCK_COUNT_KEY, value=str(last_id)))
     db.session.add(AppSetting(key=MACHINE_FLAG_KEY, value=f"replaced {len(old_ids)} rows"))
+    db.session.commit()
+
+
+# ---------------------------------------------------------------------------
+# In Hall: count of 3 Dec 2026 (replaces all In Hall rows; Machine Hall is not touched)
+# ---------------------------------------------------------------------------
+
+DEC_FLAG_KEY = "in_hall_replaced_2026_12_03"
+DEC_BACKUP_KEY = "in_hall_backup_2026_12_03"
+# Transfers up to this movement id were made before the In Hall count: deleting one takes the
+# KG off Machine Hall (not recounted) but does not put it back into In Hall (see hall_stock.py).
+IN_HALL_COUNT_KEY = "in_hall_count_last_movement_id"
+# Material Purchases into In Hall up to this id are in the count too: deleting one removes the
+# record only (see hall_purchases.delete_purchase).
+IN_HALL_COUNT_PURCHASE_KEY = "in_hall_count_last_purchase_id"
+
+# The owner's list as sent: "size[/micron] kg" per line; several rolls as "a+b+c" or "87.3x3".
+# Each number is one roll. Lines with the same material, size and micron are added together.
+IN_HALL_STOCK_2026_12_03 = {
+    ("MPET", "MPET"): """
+        640 118.8
+        740 148
+        380 6
+        510 10
+    """,
+    ("Metalize", "CPP"): """
+        570 104.48
+        570 99.89
+        765 128.59+132.68+138.08
+        900 11.9
+        640 5
+        610 12.6
+        610 10.9
+        680 21.8
+    """,
+    ("PET", "PET"): """
+        810 60+12
+        780 54
+        570 2+2
+        640 120
+        570 33
+        765 14
+        570 15.85
+        480 7
+    """,
+    ("LD", "Natural"): """
+        740/75 128+128+74.7+72.1
+        340 13
+        765/130 15.7 + 10
+        610/40 54
+        805/60-65 42
+        780/70 24.4
+        680/30 13.7
+        625 9.7
+        640 11.6
+        430/50 21.85
+        485/50 5.3
+        500/75 3.6
+        570/80 25.4
+        740/70 31.1
+        510/40 17.45
+        760 8
+        810 12.6+52.3
+        640/75 98.9
+        485/50 37.6
+    """,
+    ("LD", "Milky"): """
+        610/40 53.15
+        480 28.3
+        660 34.1
+        460/70 21.2
+        480/70 4
+        440/40 5.7
+        765 5.5
+        640/90 15.5
+        430/60 22.24
+        480 3.7
+        610/50 21.4
+    """,
+    ("Pearl", "Pearl"): """
+        660 61
+        680 11.7
+        410 2
+        610 30
+    """,
+    ("Milky", "OPP"): """
+        510 87.3x3
+    """,
+    ("Metalize", "OPP"): """
+        780 18
+        810 21
+        680 14
+        765 33.5
+    """,
+    ("Matt", "Matt"): """
+        600 98.6
+    """,
+    ("Heatsealable", "OPP"): """
+        680 14
+        765 11.4
+    """,
+}
+
+
+def new_in_hall_rows_dec_2026() -> list[dict]:
+    """Rows for the 3 Dec 2026 count, in the order sent; same material + size + micron merged."""
+    merged: dict[tuple, dict] = {}
+    for (name, material_type), block in IN_HALL_STOCK_2026_12_03.items():
+        for line in block.strip().splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            size_part, spec = line.split(None, 1)
+            size, _, micron = size_part.partition("/")
+            rolls = parse_roll_spec(spec)
+            key = (name.lower(), material_type.lower(), size.strip(), micron.strip())
+            row = merged.setdefault(
+                key,
+                {
+                    "material_name": name,
+                    "material_type": material_type,
+                    "size": size.strip(),
+                    "micron": micron.strip(),
+                    "rolls": [],
+                },
+            )
+            row["rolls"].extend(rolls)
+    rows = []
+    for row in merged.values():
+        rolls = row.pop("rolls")
+        row.update(kg=round(sum(rolls), 3), rolls_left=float(len(rolls)), roll_weights=dump_rolls(rolls))
+        rows.append(row)
+    return rows
+
+
+def replace_in_hall_stock_dec_2026() -> None:
+    if AppSetting.query.filter_by(key=DEC_FLAG_KEY).first():
+        return
+    from app.services.hall_purchases import detach_item
+
+    old_items = HallStockItem.query.filter_by(location=HallStockItem.LOCATION_IN_HALL).all()
+    old_ids = [item.id for item in old_items]
+
+    if not DataBackup.query.filter_by(key=DEC_BACKUP_KEY).first():
+        db.session.add(
+            DataBackup(key=DEC_BACKUP_KEY, payload=json.dumps([_row_snapshot(item) for item in old_items]))
+        )
+
+    if old_ids:
+        HallStockMovement.query.filter(HallStockMovement.source_item_id.in_(old_ids)).update(
+            {HallStockMovement.source_item_id: None}, synchronize_session=False
+        )
+        HallStockMovement.query.filter(HallStockMovement.dest_item_id.in_(old_ids)).update(
+            {HallStockMovement.dest_item_id: None}, synchronize_session=False
+        )
+        for item_id in old_ids:
+            detach_item(item_id)  # purchase records stay as history
+        for item in old_items:
+            db.session.delete(item)
+        db.session.flush()
+
+    for row in new_in_hall_rows_dec_2026():
+        db.session.add(HallStockItem(location=HallStockItem.LOCATION_IN_HALL, **row))
+
+    for key, model in ((IN_HALL_COUNT_KEY, HallStockMovement), (IN_HALL_COUNT_PURCHASE_KEY, HallStockPurchase)):
+        last_id = db.session.query(db.func.max(model.id)).scalar() or 0
+        setting = AppSetting.query.filter_by(key=key).first()
+        if setting:
+            setting.value = str(last_id)
+        else:
+            db.session.add(AppSetting(key=key, value=str(last_id)))
+    db.session.add(AppSetting(key=DEC_FLAG_KEY, value=f"replaced {len(old_ids)} rows"))
     db.session.commit()
