@@ -784,8 +784,13 @@ class ShProfitLossRecord(db.Model):
     sold_kg = db.Column(db.Float, nullable=False)
     sold_rate_per_kg = db.Column(db.Float, nullable=False)
     sold_total = db.Column(db.Float, nullable=False)
+    # profit_amount / loss_amount are the FINAL result, after extra charges.
     profit_amount = db.Column(db.Float, nullable=False, default=0)
     loss_amount = db.Column(db.Float, nullable=False, default=0)
+    # Charges placed after the profit is worked out (freight, labour, commission …):
+    # JSON list of {"label": str, "amount": float}; the total is taken off the profit.
+    extra_charges = db.Column(db.Text)
+    extra_charges_total = db.Column(db.Float, nullable=False, default=0)
     broker = db.Column(db.String(20), nullable=False)
     notes = db.Column(db.Text)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
@@ -800,7 +805,39 @@ class ShProfitLossRecord(db.Model):
 
     @property
     def net_result(self) -> float:
+        """Sold total minus purchase total — the profit BEFORE extra charges."""
         return float(self.sold_total or 0) - float(self.purchase_total or 0)
+
+    @property
+    def profit_before_charges(self) -> float:
+        return self.net_result
+
+    @property
+    def charges_total(self) -> float:
+        return float(self.extra_charges_total or 0)
+
+    @property
+    def charges_list(self) -> list[dict]:
+        import json
+
+        try:
+            items = json.loads(self.extra_charges or "[]")
+        except (TypeError, ValueError):
+            return []
+        out = []
+        for item in items if isinstance(items, list) else []:
+            try:
+                amount = float(item.get("amount") or 0)
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if amount:
+                out.append({"label": str(item.get("label") or "Extra charge"), "amount": amount})
+        return out
+
+    @property
+    def final_result(self) -> float:
+        """Profit after extra charges (negative = loss)."""
+        return self.net_result - self.charges_total
 
 
 class ShInvestorPurchase(db.Model):

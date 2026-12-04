@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from typing import Optional
 
@@ -17,23 +18,54 @@ def compute_profit_loss(
     purchase_rate_per_kg: float,
     sold_kg: float,
     sold_rate_per_kg: float,
+    extra_charges_total: float = 0.0,
 ) -> dict:
+    """Profit = sold total − purchase total; extra charges are then taken off it.
+
+    profit_amount / loss_amount are the FINAL figures (after the charges), so every
+    total, summary and PDF that adds them up shows the final profit.
+    """
     purchase_total = line_total(purchase_kg, purchase_rate_per_kg)
     sold_total = line_total(sold_kg, sold_rate_per_kg)
-    net = sold_total - purchase_total
+    charges = round(float(extra_charges_total or 0), 2)
+    net = sold_total - purchase_total - charges
     if net >= 0:
         return {
             "purchase_total": purchase_total,
             "sold_total": sold_total,
+            "extra_charges_total": charges,
             "profit_amount": net,
             "loss_amount": 0.0,
         }
     return {
         "purchase_total": purchase_total,
         "sold_total": sold_total,
+        "extra_charges_total": charges,
         "profit_amount": 0.0,
         "loss_amount": abs(net),
     }
+
+
+def parse_extra_charges(form) -> list[dict]:
+    """Read the repeated charge_label / charge_amount fields; blank lines are skipped."""
+    labels = form.getlist("charge_label")
+    amounts = form.getlist("charge_amount")
+    charges = []
+    for index in range(max(len(labels), len(amounts))):
+        label = (labels[index] if index < len(labels) else "").strip()
+        raw = (amounts[index] if index < len(amounts) else "").strip().replace(",", "")
+        if not label and not raw:
+            continue
+        if not raw:
+            raise ValueError(f"Enter the amount for the extra charge \"{label}\".")
+        try:
+            amount = float(raw)
+        except ValueError:
+            raise ValueError(f"Extra charge amount \"{raw}\" is not a number.") from None
+        if amount <= 0:
+            raise ValueError("Extra charge amounts must be greater than zero.")
+        charges.append({"label": label[:120] or "Extra charge", "amount": round(amount, 2)})
+    return charges
 
 
 def parse_broker(raw: str) -> str:
@@ -68,8 +100,12 @@ def build_record_from_form(form) -> dict:
     if not sold_rate or sold_rate <= 0:
         raise ValueError("Sold rate per KG must be greater than zero.")
 
-    amounts = compute_profit_loss(purchase_kg, purchase_rate, sold_kg, sold_rate)
+    charges = parse_extra_charges(form)
+    amounts = compute_profit_loss(
+        purchase_kg, purchase_rate, sold_kg, sold_rate, sum(c["amount"] for c in charges)
+    )
     return {
+        "extra_charges": json.dumps(charges) if charges else None,
         "record_date": record_date,
         "material_name": material_name,
         "size": size,
@@ -99,6 +135,8 @@ def apply_record_fields(record: ShProfitLossRecord, data: dict, record_date) -> 
     record.sold_kg = data["sold_kg"]
     record.sold_rate_per_kg = data["sold_rate_per_kg"]
     record.sold_total = data["sold_total"]
+    record.extra_charges = data["extra_charges"]
+    record.extra_charges_total = data["extra_charges_total"]
     record.profit_amount = data["profit_amount"]
     record.loss_amount = data["loss_amount"]
     record.broker = data["broker"]
@@ -117,12 +155,14 @@ def get_broker_summaries(records: list[ShProfitLossRecord]) -> dict:
             "label": ShProfitLossRecord.BROKER_LABELS[ShProfitLossRecord.BROKER_HAMAS],
             "profit": 0.0,
             "loss": 0.0,
+            "charges": 0.0,
             "count": 0,
         },
         ShProfitLossRecord.BROKER_AKRAM: {
             "label": ShProfitLossRecord.BROKER_LABELS[ShProfitLossRecord.BROKER_AKRAM],
             "profit": 0.0,
             "loss": 0.0,
+            "charges": 0.0,
             "count": 0,
         },
     }
@@ -132,6 +172,7 @@ def get_broker_summaries(records: list[ShProfitLossRecord]) -> dict:
             continue
         bucket["profit"] += float(record.profit_amount or 0)
         bucket["loss"] += float(record.loss_amount or 0)
+        bucket["charges"] += record.charges_total
         bucket["count"] += 1
     return summary
 
@@ -185,6 +226,8 @@ def get_profit_loss_pdf_rows(broker: Optional[str] = None) -> list[dict]:
                 "sold_kg": f"{record.sold_kg:,.1f}",
                 "sold_rate": f"{record.sold_rate_per_kg:,.2f}",
                 "sold_total": f"{record.sold_total:,.2f}",
+                "before_charges": f"{record.profit_before_charges:,.2f}",
+                "charges": f"{record.charges_total:,.2f}" if record.charges_total else "—",
                 "profit": f"{record.profit_amount:,.2f}" if record.profit_amount else "—",
                 "loss": f"{record.loss_amount:,.2f}" if record.loss_amount else "—",
                 "broker": record.broker_label,

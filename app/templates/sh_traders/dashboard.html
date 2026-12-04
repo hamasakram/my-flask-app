@@ -83,7 +83,8 @@
                 {% if current_user.can_view_sensitive() %}
                 <th class="num">Purchase Total</th>
                 <th class="num">Sold Total</th>
-                <th class="num">Profit</th>
+                <th class="num">Extra Charges</th>
+                <th class="num">Final Profit</th>
                 <th class="num">Loss</th>
                 {% endif %}
                 <th>Broker</th>
@@ -97,6 +98,7 @@
                 {% if current_user.can_view_sensitive() %}
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(stats.latest_record.purchase_total) }}</td>
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(stats.latest_record.sold_total) }}</td>
+                <td class="num">{% if stats.latest_record.charges_total %}−<span class="sh-cur">₨</span>{{ "{:,.2f}".format(stats.latest_record.charges_total) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 <td class="num text-success">{% if stats.latest_record.profit_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(stats.latest_record.profit_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 <td class="num text-danger">{% if stats.latest_record.loss_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(stats.latest_record.loss_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 {% endif %}

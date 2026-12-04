@@ -1,0 +1,157 @@
+{# Profit / Loss form: "profit before charges" readout, the extra-charges lines and the
+   final profit / loss. Used by the new-record form and the edit page. #}
+
+{% macro charge_row(label='', amount='') %}
+<div class="invoice-line-row form-grid pl-charge-row" data-charge-row>
+    <div class="form-group">
+        <label>Charge</label>
+        <input type="text" name="charge_label" value="{{ label }}" maxlength="120" placeholder="e.g. Freight, labour, commission" autocomplete="off">
+    </div>
+    <div class="form-group">
+        <label>Amount (₨)</label>
+        <input type="number" name="charge_amount" value="{{ amount }}" step="0.01" min="0.01" inputmode="decimal" placeholder="0.00">
+    </div>
+    <div class="form-group pl-charge-remove">
+        <button type="button" class="btn btn-secondary btn-sm" data-charge-remove aria-label="Remove this charge">Remove</button>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro charges_section(record=None) %}
+<div class="form-group full-width pl-gross">
+    <label for="gross_display">Profit before charges (auto)</label>
+    <input type="text" id="gross_display" readonly class="readonly-field sh-readout" value="0.00">
+    <small class="field-note">Sold Total − Purchase Total</small>
+</div>
+
+<div class="form-group full-width"><h3>Extra Charges</h3></div>
+<div class="form-group full-width pl-charges">
+    <small class="field-note pl-charges-note">Charges that come after the profit is worked out (freight, labour, commission…). They are taken off the profit. Leave empty if there are none.</small>
+    <div class="pl-charge-list" data-charge-list>
+        {% set existing = record.charges_list if record else [] %}
+        {% for c in existing %}
+            {{ charge_row(c.label, ('%.2f' % c.amount)) }}
+        {% else %}
+            {{ charge_row() }}
+        {% endfor %}
+    </div>
+    <template data-charge-template>{{ charge_row() }}</template>
+    <div><button type="button" class="btn btn-secondary btn-sm" data-charge-add>+ Add another charge</button></div>
+</div>
+
+<div class="form-group full-width highlight-totals purchase-entry-grid pl-final">
+    <div class="form-group">
+        <label for="charges_display">Extra Charges (total)</label>
+        <input type="text" id="charges_display" readonly class="readonly-field sh-readout" value="0.00">
+    </div>
+    <div class="form-group">
+        <label for="profit_display">Final Profit (auto)</label>
+        <input type="text" id="profit_display" readonly class="readonly-field text-success" value="0.00">
+    </div>
+    <div class="form-group">
+        <label for="loss_display">Final Loss (auto)</label>
+        <input type="text" id="loss_display" readonly class="readonly-field text-danger" value="0.00">
+    </div>
+</div>
+{% endmacro %}
+
+{% macro charges_styles() %}
+<style>
+.invoice-line-row.form-grid.pl-charge-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; padding: 0.7rem 0.85rem; margin: 0 0 0.6rem; }
+.invoice-line-row.form-grid.pl-charge-row > .form-group:last-child { grid-column: auto; }
+.pl-charge-remove .btn { min-height: 2.6rem; }
+.pl-charges { gap: 0.55rem; }
+.pl-charges-note { margin: -0.35rem 0 0.2rem; }
+input#gross_display { font-weight: 750; font-size: 1.02rem; }
+input#gross_display.is-loss { color: var(--tint-red-text); }
+input#gross_display.is-profit { color: var(--tint-green-text); }
+.pl-charges-cell { white-space: nowrap; min-width: 9rem; }
+.pl-charges-cell .pl-minus { color: var(--tint-amber-text, #8a5a00); font-weight: 650; }
+.pl-charge-labels { display: block; max-width: 14rem; margin-left: auto; white-space: normal; font-size: 0.74rem; color: var(--muted); line-height: 1.3; }
+.pl-final-cell { font-weight: 700; }
+input#charges_display { font-weight: 750; font-size: 1.02rem; color: var(--tint-amber-text, #8a5a00); }
+@media (max-width: 860px) {
+    .invoice-line-row.form-grid.pl-charge-row { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); }
+    .invoice-line-row.form-grid.pl-charge-row > .form-group:last-child { grid-column: 1 / -1; }
+    .pl-charge-remove .btn { min-height: 2.2rem; width: 100%; }
+}
+</style>
+{% endmacro %}
+
+{% macro charges_script() %}
+<script>
+(function () {
+    const form = document.getElementById('pl-form');
+    if (!form) return;
+    const list = form.querySelector('[data-charge-list]');
+    const template = form.querySelector('[data-charge-template]');
+    const out = {
+        purchase: document.getElementById('purchase_total_display'),
+        sold: document.getElementById('sold_total_display'),
+        gross: document.getElementById('gross_display'),
+        charges: document.getElementById('charges_display'),
+        profit: document.getElementById('profit_display'),
+        loss: document.getElementById('loss_display'),
+    };
+    const num = (id) => parseFloat(document.getElementById(id)?.value) || 0;
+    const fmt = (v) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function chargesTotal() {
+        let total = 0;
+        list.querySelectorAll('input[name="charge_amount"]').forEach(function (input) {
+            const v = parseFloat(input.value);
+            if (v > 0) total += v;
+        });
+        return total;
+    }
+
+    function update() {
+        const pTotal = num('purchase_kg') * num('purchase_rate_per_kg');
+        const sTotal = num('sold_kg') * num('sold_rate_per_kg');
+        const gross = sTotal - pTotal;
+        const charges = chargesTotal();
+        const final = gross - charges;
+        out.purchase.value = fmt(pTotal);
+        out.sold.value = fmt(sTotal);
+        out.gross.value = gross < 0 ? '−' + fmt(Math.abs(gross)) + ' (loss)' : fmt(gross);
+        out.gross.classList.toggle('is-loss', gross < 0);
+        out.gross.classList.toggle('is-profit', gross > 0);
+        out.charges.value = charges ? '−' + fmt(charges) : '0.00';
+        out.profit.value = final >= 0 ? fmt(final) : '0.00';
+        out.loss.value = final < 0 ? fmt(Math.abs(final)) : '0.00';
+    }
+
+    function syncRemoveButtons() {
+        const rows = list.querySelectorAll('[data-charge-row]');
+        rows.forEach(function (row) {
+            const btn = row.querySelector('[data-charge-remove]');
+            if (btn) btn.textContent = rows.length > 1 ? 'Remove' : 'Clear';
+        });
+    }
+
+    form.querySelector('[data-charge-add]')?.addEventListener('click', function () {
+        const row = template.content.firstElementChild.cloneNode(true);
+        list.appendChild(row);
+        syncRemoveButtons();
+        row.querySelector('input[name="charge_label"]').focus();
+    });
+
+    list.addEventListener('click', function (event) {
+        const btn = event.target.closest('[data-charge-remove]');
+        if (!btn) return;
+        const row = btn.closest('[data-charge-row]');
+        if (list.querySelectorAll('[data-charge-row]').length > 1) {
+            row.remove();
+        } else {
+            row.querySelectorAll('input').forEach(function (input) { input.value = ''; });
+        }
+        syncRemoveButtons();
+        update();
+    });
+
+    form.addEventListener('input', update);
+    syncRemoveButtons();
+    update();
+})();
+</script>
+{% endmacro %}

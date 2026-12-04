@@ -36,6 +36,16 @@ def _kg(value: float) -> str:
     return f"{value:,.1f}"
 
 
+def _esc(text) -> str:
+    return (
+        str(text if text is not None else "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\n", "<br/>")
+    )
+
+
 def _logo_block():
     if RN_LOGO_PATH.exists():
         return Image(str(RN_LOGO_PATH), width=1.55 * inch, height=0.55 * inch, kind="proportional")
@@ -43,6 +53,16 @@ def _logo_block():
         '<font color="#B21E22"><b>RN COLOUR</b></font>',
         ParagraphStyle("LogoText", fontSize=16, fontName="Helvetica-Bold"),
     )
+
+
+def _charges_cell(record) -> str:
+    charges = record.charges_list
+    if not charges:
+        return "—"
+    parts = "<br/>".join(f"{_esc(c['label'])} {_money(c['amount'])}" for c in charges)
+    if len(charges) == 1:
+        return _money(record.charges_total) + f"<br/><font color='#6B7280'>{_esc(charges[0]['label'])}</font>"
+    return f"<b>{_money(record.charges_total)}</b><br/><font color='#6B7280'>{parts}</font>"
 
 
 def generate_profit_loss_record_pdf(record: ShProfitLossRecord) -> BytesIO:
@@ -107,17 +127,37 @@ def generate_profit_loss_record_pdf(record: ShProfitLossRecord) -> BytesIO:
         ["Total Sold (KG)", _kg(record.sold_kg)],
         ["Sold Rate / KG", f"Rs {_money(record.sold_rate_per_kg)}"],
         ["Sold Total", f"Rs {_money(record.sold_total)}"],
+    ]
+    gross = record.profit_before_charges
+    charges = record.charges_list
+    if charges:
+        rows.append(
+            [
+                "Profit before charges",
+                f"Rs {_money(gross)}" if gross >= 0 else f"Loss Rs {_money(abs(gross))}",
+            ]
+        )
+        for charge in charges:
+            rows.append([f"Less: {charge['label']}", f"Rs {_money(charge['amount'])}"])
+        rows.append(["Total Extra Charges", f"Rs {_money(record.charges_total)}"])
+    rows += [
         [
-            "Profit",
+            "Final Profit" if charges else "Profit",
             f"Rs {_money(record.profit_amount)}" if record.profit_amount else "—",
         ],
         [
-            "Loss",
+            "Final Loss" if charges else "Loss",
             f"Rs {_money(record.loss_amount)}" if record.loss_amount else "—",
         ],
     ]
     if record.notes:
         rows.append(["Notes", record.notes])
+    # Paragraphs so long labels / notes wrap and user text is escaped.
+    cell = ParagraphStyle("PLCell", parent=styles["Normal"], fontSize=10, leading=13)
+    cell_bold = ParagraphStyle("PLCellBold", parent=cell, fontName="Helvetica-Bold", textColor=HEADER_TEXT)
+    rows = [rows[0]] + [
+        [Paragraph(_esc(label), cell_bold), Paragraph(_esc(value), cell)] for label, value in rows[1:]
+    ]
 
     table = Table(rows, colWidths=[2.3 * inch, 4.3 * inch])
     table.setStyle(
@@ -143,10 +183,11 @@ def generate_profit_loss_record_pdf(record: ShProfitLossRecord) -> BytesIO:
     elements.append(Spacer(1, 18))
 
     result_color_hex = "#15803D" if record.profit_amount else "#B91C1C"
+    after = " (after extra charges)" if record.charges_total else ""
     result_text = (
-        f"Net Profit: Rs {_money(record.profit_amount)}"
+        f"Net Profit{after}: Rs {_money(record.profit_amount)}"
         if record.profit_amount
-        else f"Net Loss: Rs {_money(record.loss_amount)}"
+        else f"Net Loss{after}: Rs {_money(record.loss_amount)}"
     )
     elements.append(
         Paragraph(
@@ -223,18 +264,20 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
     elements.append(Spacer(1, 10))
 
     summary_rows = [
-        ["Broker", "Records", "Total Profit", "Total Loss", "Net"],
+        ["Broker", "Records", "Extra Charges", "Total Profit", "Total Loss", "Net"],
     ]
-    grand_profit = grand_loss = 0.0
+    grand_profit = grand_loss = grand_charges = 0.0
     for key in (ShProfitLossRecord.BROKER_HAMAS, ShProfitLossRecord.BROKER_AKRAM):
         bucket = summaries[key]
         net = bucket["profit"] - bucket["loss"]
         grand_profit += bucket["profit"]
         grand_loss += bucket["loss"]
+        grand_charges += bucket["charges"]
         summary_rows.append(
             [
                 bucket["label"],
                 str(bucket["count"]),
+                f"Rs {_money(bucket['charges'])}" if bucket["charges"] else "—",
                 f"Rs {_money(bucket['profit'])}",
                 f"Rs {_money(bucket['loss'])}",
                 f"Rs {_money(net)}",
@@ -244,13 +287,17 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
         [
             "Grand Total",
             str(len(records)),
+            f"Rs {_money(grand_charges)}" if grand_charges else "—",
             f"Rs {_money(grand_profit)}",
             f"Rs {_money(grand_loss)}",
             f"Rs {_money(grand_profit - grand_loss)}",
         ]
     )
 
-    summary_table = Table(summary_rows, colWidths=[2.8 * inch, 1.0 * inch, 1.6 * inch, 1.6 * inch, 1.6 * inch])
+    summary_table = Table(
+        summary_rows,
+        colWidths=[2.6 * inch, 0.9 * inch, 1.5 * inch, 1.5 * inch, 1.5 * inch, 1.5 * inch],
+    )
     summary_table.setStyle(
         TableStyle(
             [
@@ -268,6 +315,14 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
         )
     )
     elements.append(summary_table)
+    if grand_charges:
+        elements.append(Spacer(1, 4))
+        elements.append(
+            Paragraph(
+                "Profit and loss are after extra charges.",
+                ParagraphStyle("SumNote", parent=styles["Normal"], fontSize=8, textColor=GREY_TEXT, alignment=TA_CENTER),
+            )
+        )
     elements.append(Spacer(1, 12))
 
     cell = ParagraphStyle("Cell", parent=styles["Normal"], fontSize=7, leading=9)
@@ -284,7 +339,9 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
             Paragraph("Sold KG", head),
             Paragraph("Sold Rate", head),
             Paragraph("Sold Total", head),
-            Paragraph("Profit", head),
+            Paragraph("Profit before charges", head),
+            Paragraph("Extra Charges", head),
+            Paragraph("Final Profit", head),
             Paragraph("Loss", head),
             Paragraph("Broker", head),
         ]
@@ -293,14 +350,21 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
         data.append(
             [
                 Paragraph(record.record_date.strftime("%d-%m-%Y"), cell),
-                Paragraph(record.material_name, cell),
-                Paragraph(record.size or "—", cell),
+                Paragraph(_esc(record.material_name), cell),
+                Paragraph(_esc(record.size or "—"), cell),
                 Paragraph(_kg(record.purchase_kg), cell),
                 Paragraph(_money(record.purchase_rate_per_kg), cell),
                 Paragraph(_money(record.purchase_total), cell),
                 Paragraph(_kg(record.sold_kg), cell),
                 Paragraph(_money(record.sold_rate_per_kg), cell),
                 Paragraph(_money(record.sold_total), cell),
+                Paragraph(
+                    _money(record.profit_before_charges)
+                    if record.profit_before_charges >= 0
+                    else f"({_money(abs(record.profit_before_charges))})",
+                    cell,
+                ),
+                Paragraph(_charges_cell(record), cell),
                 Paragraph(_money(record.profit_amount) if record.profit_amount else "—", cell),
                 Paragraph(_money(record.loss_amount) if record.loss_amount else "—", cell),
                 Paragraph(record.broker_label, cell),
@@ -308,9 +372,25 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
         )
 
     if len(data) == 1:
-        data.append([Paragraph("No records yet.", cell)] + [Paragraph("", cell)] * 11)
+        data.append([Paragraph("No records yet.", cell)] + [Paragraph("", cell)] * 13)
 
-    col_widths = [0.72 * inch] * 12
+    # 14 columns across landscape A4 (about 11 in usable); Material / Extra Charges get more room.
+    col_widths = [
+        0.68 * inch,  # date
+        1.05 * inch,  # material
+        0.6 * inch,   # size
+        0.6 * inch,   # pur kg
+        0.62 * inch,  # pur rate
+        0.78 * inch,  # pur total
+        0.6 * inch,   # sold kg
+        0.62 * inch,  # sold rate
+        0.78 * inch,  # sold total
+        0.8 * inch,   # before charges
+        1.15 * inch,  # extra charges
+        0.78 * inch,  # final profit
+        0.7 * inch,   # loss
+        0.95 * inch,  # broker
+    ]
     detail_table = Table(data, colWidths=col_widths, repeatRows=1)
     detail_table.setStyle(
         TableStyle(

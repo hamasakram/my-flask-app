@@ -104,6 +104,10 @@ COLUMN_MIGRATIONS = {
     "used_ink_stock": {
         "entry_type": "VARCHAR(10) DEFAULT 'add'",
     },
+    "sh_profit_loss_records": {
+        "extra_charges": "TEXT",
+        "extra_charges_total": "FLOAT DEFAULT 0",
+    },
     "hall_stock_items": {
         "roll_weights": "TEXT",
     },

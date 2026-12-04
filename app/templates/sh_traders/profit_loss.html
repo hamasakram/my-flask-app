@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% from "shared/macros.html" import row_actions with context %}
 {% from "sh_traders/macros.html" import sh_page_header %}
+{% from "sh_traders/_pl_charges.html" import charges_section, charges_styles, charges_script %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
 {% block title %}Profit / Loss Records - SH Traders{% endblock %}
 {% block content %}
-{{ sh_page_header('Profit / Loss Records', 'Track purchase vs sale profit or loss by broker — does not affect ledgers') }}
+{{ sh_page_header('Profit / Loss Records', 'Track purchase vs sale profit or loss by broker, less any extra charges — does not affect ledgers') }}
 {{ sh_bank_selector(banks, current_bank) }}
 
 <p class="callout callout-blue sh-note">
@@ -68,16 +69,7 @@
             <small class="field-note">KG × Sold Rate / KG</small>
         </div>
 
-        <div class="form-group full-width highlight-totals purchase-entry-grid">
-            <div class="form-group">
-                <label>Profit (auto)</label>
-                <input type="text" id="profit_display" readonly class="readonly-field text-success" value="0.00">
-            </div>
-            <div class="form-group">
-                <label>Loss (auto)</label>
-                <input type="text" id="loss_display" readonly class="readonly-field text-danger" value="0.00">
-            </div>
-        </div>
+        {{ charges_section() }}
 
         <div class="form-group full-width">
             <label for="notes">Notes (optional)</label>
@@ -98,6 +90,7 @@
         <dl class="sh-kv">
             <div><dt>Profit</dt><dd class="text-success"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(bucket.profit) }}</dd></div>
             <div><dt>Loss</dt><dd class="text-danger"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(bucket.loss) }}</dd></div>
+            {% if bucket.charges %}<div><dt>Extra charges (taken off)</dt><dd><span class="sh-cur">₨</span>{{ "{:,.2f}".format(bucket.charges) }}</dd></div>{% endif %}
             <div><dt>Records</dt><dd>{{ bucket.count }}</dd></div>
         </dl>
     </div>
@@ -126,7 +119,9 @@
                     <th class="num">Sold KG</th>
                     <th class="num">Sold Rate</th>
                     <th class="num">Sold Total</th>
-                    <th class="num">Profit</th>
+                    <th class="num">Profit before<br>charges</th>
+                    <th class="num">Extra<br>Charges</th>
+                    <th class="num">Final<br>Profit</th>
                     <th class="num">Loss</th>
                     <th>Broker</th>
                     <th class="sh-col-pdf">PDF</th>
@@ -145,7 +140,11 @@
                     <td class="num">{{ "{:,.1f}".format(r.sold_kg) }}</td>
                     <td class="num">{{ "{:,.2f}".format(r.sold_rate_per_kg) }}</td>
                     <td class="num"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.sold_total) }}</td>
-                    <td class="num text-success">{% if r.profit_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.profit_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
+                    {% set gross = r.profit_before_charges %}
+                    <td class="num {{ 'text-danger' if gross < 0 else '' }}">{% if gross < 0 %}−{% endif %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(gross|abs) }}</td>
+                    <td class="num pl-charges-cell">{% if r.charges_total %}<span class="pl-minus">−<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.charges_total) }}</span>
+                        <small class="pl-charge-labels">{% for c in r.charges_list %}{{ c.label }} {{ "{:,.0f}".format(c.amount) if c.amount == c.amount|round(0) else "{:,.2f}".format(c.amount) }}{% if not loop.last %} · {% endif %}{% endfor %}</small>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
+                    <td class="num text-success pl-final-cell">{% if r.profit_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.profit_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="num text-danger">{% if r.loss_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.loss_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td><span class="chip {{ 'chip-blue' if r.broker == 'hamas' else 'chip-violet' }}">{{ r.broker_label }}</span></td>
                     <td class="sh-col-pdf"><a href="{{ url_for('sh_main.profit_loss_record_pdf', record_id=r.id) }}" class="btn btn-secondary btn-sm">PDF</a></td>
@@ -157,7 +156,7 @@
                     {% endif %}
                 </tr>
                 {% else %}
-                <tr><td colspan="{% if current_user.can_edit() %}14{% else %}13{% endif %}" class="empty">No profit / loss records yet</td></tr>
+                <tr><td colspan="{% if current_user.can_edit() %}16{% else %}15{% endif %}" class="empty">No profit / loss records yet</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -166,46 +165,12 @@
 {% endblock %}
 
 {% block scripts %}
+{{ charges_styles() }}
+{{ charges_script() }}
 <script>
 (function () {
-    const form = document.getElementById('pl-form');
-    if (!form) return;
-
-    const ids = ['purchase_kg', 'purchase_rate_per_kg', 'sold_kg', 'sold_rate_per_kg'];
-    const purchaseTotal = document.getElementById('purchase_total_display');
-    const soldTotal = document.getElementById('sold_total_display');
-    const profitDisplay = document.getElementById('profit_display');
-    const lossDisplay = document.getElementById('loss_display');
-
-    function formatAmount(value) {
-        return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-
-    function updateTotals() {
-        const pKg = parseFloat(document.getElementById('purchase_kg').value) || 0;
-        const pRate = parseFloat(document.getElementById('purchase_rate_per_kg').value) || 0;
-        const sKg = parseFloat(document.getElementById('sold_kg').value) || 0;
-        const sRate = parseFloat(document.getElementById('sold_rate_per_kg').value) || 0;
-        const pTotal = pKg * pRate;
-        const sTotal = sKg * sRate;
-        purchaseTotal.value = formatAmount(pTotal);
-        soldTotal.value = formatAmount(sTotal);
-        const net = sTotal - pTotal;
-        if (net >= 0) {
-            profitDisplay.value = formatAmount(net);
-            lossDisplay.value = '0.00';
-        } else {
-            profitDisplay.value = '0.00';
-            lossDisplay.value = formatAmount(Math.abs(net));
-        }
-    }
-
-    ids.forEach(function (id) {
-        document.getElementById(id)?.addEventListener('input', updateTotals);
-    });
-
-    document.getElementById('record_date').valueAsDate = new Date();
-    updateTotals();
+    const date = document.getElementById('record_date');
+    if (date && !date.value) date.valueAsDate = new Date();
 })();
 </script>
 {% endblock %}
