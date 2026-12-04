@@ -12,7 +12,12 @@
  *   - If it still can't get through, the form stays filled in and a message says so.
  *   - Non-redirect answers are shown as usual: an HTML page replaces the current one,
  *     a file (PDF/Excel) is opened or downloaded.
- *   - "Saving…" on the button; double taps are ignored; Back makes the form usable again.
+ *   - The button turns into a "Saving…" pill and, once saved, flashes green "✓ Saved" before
+ *     the next page opens (same motion as the upload pill, see upload-pill.js). Forms with a
+ *     file are sent with XMLHttpRequest so the real upload percentage can be shown.
+ *   - Events on the form for other scripts: safe-submit:start, :progress {loaded,total},
+ *     :done {waitFor: [promises to finish before leaving]}, :failed.
+ *   - Double taps are ignored; Back makes the form usable again.
  *
  * Opt out with data-safe-submit="off". Forms whose own script cancels the submit
  * (e.g. the Job form, or a declined confirm()) are left alone.
@@ -49,6 +54,34 @@
     }
 
     function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var CHECK_SVG = '<svg class="ss-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" '
+        + 'stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
+
+    function emit(form, name, detail) {
+        var event;
+        try {
+            event = new CustomEvent('safe-submit:' + name, { detail: detail || {} });
+        } catch (e) {
+            event = document.createEvent('CustomEvent');
+            event.initCustomEvent('safe-submit:' + name, false, false, detail || {});
+        }
+        form.dispatchEvent(event);
+    }
+
+    function hasFiles(form) {
+        return Array.prototype.some.call(form.querySelectorAll('input[type="file"]'), function (input) {
+            return input.files && input.files.length > 0;
+        });
+    }
+
+    function verbs(form, submitter) {
+        var label = submitter ? (submitter.tagName === 'INPUT' ? submitter.value : submitter.textContent) || '' : '';
+        if (/delete|remove|undo/i.test(label)) { return ['Deleting…', 'Deleted']; }
+        if (hasFiles(form)) { return ['Uploading…', 'Uploaded']; }
+        return ['Saving…', 'Saved'];
+    }
 
     function statusBox(form) {
         var box = form.querySelector('.safe-submit-status');
@@ -87,13 +120,51 @@
             button.disabled = true;
         });
         if (submitter && !submitter.hasAttribute('data-safe-label')) {
+            var words = verbs(form, submitter);
+            form._safeDoneWord = words[1];
             if (submitter.tagName === 'BUTTON') {
                 submitter.setAttribute('data-safe-label', submitter.innerHTML);
-                submitter.textContent = 'Saving…';
+                submitter.style.minWidth = submitter.offsetWidth + 'px';   // the pill keeps its size
+                submitter.classList.add('ss-busy');
+                submitter.innerHTML = '<span class="ss-label"><span class="ss-spin" aria-hidden="true"></span>' + words[0] + '</span>';
             } else if (submitter.tagName === 'INPUT') {
                 submitter.setAttribute('data-safe-label', submitter.value);
-                submitter.value = 'Saving…';
+                submitter.classList.add('ss-busy');
+                submitter.value = words[0];
             }
+            form._safeSubmitter = submitter;
+        }
+    }
+
+    // Saved: the button fills green with a drawn check ("✓ Saved"), the upload pills finish,
+    // then the page moves on. Never holds the page for more than ~1.6 s.
+    function celebrate(form) {
+        var submitter = form._safeSubmitter;
+        var word = form._safeDoneWord || 'Saved';
+        if (submitter) {
+            submitter.classList.remove('ss-busy');
+            submitter.classList.add('ss-done');
+            if (submitter.tagName === 'BUTTON') {
+                submitter.innerHTML = '<span class="ss-label">' + CHECK_SVG + word + '</span>';
+            } else {
+                submitter.value = '✓ ' + word;
+            }
+        }
+        var waitFor = [];
+        emit(form, 'done', { waitFor: waitFor });
+        var least = wait(reduceMotion ? 120 : (waitFor.length ? 0 : 460));
+        var most = wait(1600);
+        return Promise.race([Promise.all(waitFor.concat([least])), most]);
+    }
+
+    function failed(form) {
+        var submitter = form._safeSubmitter;
+        emit(form, 'failed');
+        if (submitter) {
+            submitter.classList.remove('ss-shake');
+            void submitter.offsetWidth;
+            submitter.classList.add('ss-shake');
+            setTimeout(function () { submitter.classList.remove('ss-shake'); }, 500);
         }
     }
 
@@ -102,6 +173,8 @@
         Array.prototype.forEach.call(form.querySelectorAll('[data-safe-was-disabled]'), function (button) {
             button.disabled = button.getAttribute('data-safe-was-disabled') === '1';
             button.removeAttribute('data-safe-was-disabled');
+            button.classList.remove('ss-busy', 'ss-done');
+            button.style.minWidth = '';
             var label = button.getAttribute('data-safe-label');
             if (label !== null) {
                 if (button.tagName === 'INPUT') { button.value = label; } else { button.innerHTML = label; }
@@ -133,8 +206,7 @@
         if (type.indexOf('application/json') !== -1) {
             return response.json().then(function (data) {
                 if (data && data.safe_redirect) {
-                    window.location.assign(data.safe_redirect);
-                    return;
+                    return celebrate(form).then(function () { window.location.assign(data.safe_redirect); });
                 }
                 // Some other JSON answer (not expected from a form) — show it plainly.
                 showHtml('<pre>' + JSON.stringify(data, null, 2).replace(/</g, '&lt;') + '</pre>');
@@ -159,8 +231,11 @@
                 document.body.appendChild(link);
                 link.click();
                 link.parentNode.removeChild(link);
-                unlock(form);
-                clearStatus(form);
+                form._safeDoneWord = 'Done';
+                return celebrate(form).then(function () {
+                    unlock(form);
+                    clearStatus(form);
+                });
             } else {
                 window.location.assign(url);
             }
@@ -174,7 +249,49 @@
         try { return new URL(attr, window.location.href).href; } catch (e) { return attr; }
     }
 
+    // Forms with a file go through XMLHttpRequest: fetch() can't report upload progress.
+    // The answer is wrapped to look like a fetch Response for handleResponse().
+    function sendWithProgress(form, body) {
+        return new Promise(function (resolve, reject) {
+            var xhr = new XMLHttpRequest();
+            var url = actionUrl(form);
+            xhr.open('POST', url, true);
+            xhr.withCredentials = true;
+            xhr.responseType = 'blob';
+            xhr.setRequestHeader('X-Safe-Submit', '1');
+            xhr.setRequestHeader('Accept', 'application/json, text/html;q=0.9, */*;q=0.8');
+            if (xhr.upload) {
+                xhr.upload.onprogress = function (event) {
+                    if (event.lengthComputable) { emit(form, 'progress', { loaded: event.loaded, total: event.total }); }
+                };
+            }
+            xhr.onload = function () {
+                var raw = xhr.getAllResponseHeaders() || '';
+                var headers = {};
+                raw.trim().split(/[\r\n]+/).forEach(function (line) {
+                    var at = line.indexOf(':');
+                    if (at > 0) { headers[line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim(); }
+                });
+                var blob = xhr.response || new Blob([]);
+                var text = function () { return blob.text ? blob.text() : new Response(blob).text(); };
+                resolve({
+                    status: xhr.status,
+                    url: xhr.responseURL || url,
+                    redirected: !!xhr.responseURL && xhr.responseURL !== url,
+                    headers: { get: function (name) { var v = headers[String(name).toLowerCase()]; return v === undefined ? null : v; } },
+                    text: text,
+                    json: function () { return text().then(JSON.parse); },
+                    blob: function () { return Promise.resolve(blob); }
+                });
+            };
+            xhr.onerror = function () { reject(new TypeError('Network request failed')); };
+            xhr.ontimeout = xhr.onerror;
+            xhr.send(body);
+        });
+    }
+
     function send(form, body) {
+        if (window.XMLHttpRequest && hasFiles(form)) { return sendWithProgress(form, body); }
         return fetch(actionUrl(form), {
             method: 'POST',
             body: body,
@@ -194,6 +311,7 @@
         }
         lock(form, submitter);
         clearStatus(form);
+        emit(form, 'start', { submitter: submitter, hasFiles: hasFiles(form) });
 
         var attempt = 0;
         function tryOnce() {
@@ -208,6 +326,7 @@
                         .then(function () { return fetch(PING_URL + '?t=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' }).catch(function () {}); })
                         .then(tryOnce);
                 }
+                failed(form);
                 unlock(form);
                 showStatus(form, 'error', 'Could not reach the server, so nothing was saved yet. Your entries are still here — check your internet and tap the button again.');
             });
@@ -218,6 +337,7 @@
             .catch(function () {})
             .then(tryOnce)
             .catch(function () {
+                failed(form);
                 unlock(form);
                 showStatus(form, 'error', 'Something went wrong while saving. Your entries are still here — please try again.');
             });

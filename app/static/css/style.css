@@ -1974,3 +1974,221 @@ input[type="file"]::file-selector-button {
 input[type="file"]::file-selector-button:hover { background: #fff; }
 /* Date fields: a little room between the date and its calendar icon. */
 input[type="date"]::-webkit-calendar-picker-indicator { margin-left: 0.4rem; }
+
+/* ==========================================================================
+   Motion: save buttons + upload pill (static/js/safe-submit.js, static/js/upload-pill.js)
+   One motion language for the whole site, after the owner's "Upload Animation" reference:
+   a pill that fills green, draws a check and settles into "✓ Saved" / "✓ Uploaded".
+   ========================================================================== */
+:root {
+    --done-green: #138a4b;
+    --done-green-soft: #e4f4ea;
+    --done-green-edge: #2e9b5f;
+    --spring: cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+
+/* ---- Save / submit buttons ---- */
+.ss-label { display: inline-flex; align-items: center; justify-content: center; gap: 0.45em; position: relative; z-index: 1; }
+.ss-spin {
+    width: 0.95em; height: 0.95em; flex: none;
+    border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent;
+    animation: ss-spin 0.7s linear infinite;
+}
+button.ss-busy, button.ss-done { position: relative; overflow: hidden; }
+button.ss-busy { cursor: progress; }
+button.ss-busy, button.ss-done, input.ss-busy, input.ss-done { opacity: 1 !important; filter: none !important; }
+button.ss-busy::after {                         /* soft light sweeping through while saving */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.42) 50%, transparent 80%);
+    transform: translateX(-100%);
+    animation: ss-sweep 1.1s ease-in-out infinite;
+}
+button.ss-done {
+    color: #fff !important;
+    border-color: var(--done-green) !important;
+    box-shadow: 0 10px 22px -12px rgba(19, 138, 75, 0.75) !important;
+    animation: ss-pop 0.34s var(--spring);
+}
+button.ss-done::before {                        /* green fills the pill from the right */
+    content: ""; position: absolute; inset: 0; z-index: 0;
+    background: var(--done-green);
+    transform-origin: right center;
+    animation: ss-fill 0.3s ease-out both;
+}
+input.ss-done { background: var(--done-green) !important; color: #fff !important; border-color: var(--done-green) !important; }
+.ss-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: ss-draw 0.32s 0.14s ease-out forwards; }
+.ss-shake { animation: ss-shake 0.4s ease; }
+
+@keyframes ss-spin { to { transform: rotate(360deg); } }
+@keyframes ss-sweep { to { transform: translateX(100%); } }
+@keyframes ss-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ss-draw { to { stroke-dashoffset: 0; } }
+@keyframes ss-pop { 0% { transform: scale(1); } 45% { transform: scale(1.05); } 100% { transform: scale(1); } }
+@keyframes ss-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+
+/* ---- Upload pill ---- */
+.up-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    width: fit-content;
+    min-width: min(100%, 250px);
+    max-width: 100%;
+    min-height: 48px;
+    padding: 6px 10px 6px 6px;
+    margin-top: 1.35rem;                    /* room for the percentage above */
+    border-radius: 999px;
+    background: linear-gradient(180deg, #ffffff 0%, #f7f3f4 100%);
+    border: 1px solid rgba(92, 28, 40, 0.14);
+    box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(60, 20, 30, 0.06), 0 8px 18px -10px rgba(120, 25, 45, 0.30);
+    transition: background-color 0.25s, border-color 0.25s, box-shadow 0.25s, width 0.4s cubic-bezier(0.25, 0.9, 0.3, 1), transform 0.2s;  /* width: no overshoot, the label must never clip */
+    isolation: isolate;
+    vertical-align: middle;
+}
+.up-pill:hover { box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(60, 20, 30, 0.06), 0 12px 24px -12px rgba(120, 25, 45, 0.38); }
+.up-pill:focus-within { outline: 3px solid rgba(66, 133, 244, 0.35); outline-offset: 2px; }
+.up-input {                                  /* the real input covers the pill: click/drop/required as before */
+    position: absolute !important; inset: 0 !important;
+    width: 100% !important; height: 100% !important;
+    margin: 0 !important; padding: 0 !important; border: 0 !important;
+    opacity: 0 !important; cursor: pointer; z-index: 2;
+    font-size: 16px;                         /* no zoom-on-focus on iPhone */
+}
+.up-ico {
+    position: relative; z-index: 1; flex: none;
+    width: 36px; height: 36px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    color: #4b3a41;
+    background: #fff;
+    border: 1px solid rgba(92, 28, 40, 0.14);
+    box-shadow: 0 1px 2px rgba(60, 20, 30, 0.08);
+    transition: background 0.25s, color 0.25s, border-color 0.25s, transform 0.3s var(--spring);
+}
+.up-doc {
+    position: relative; z-index: 1; flex: none;
+    display: none;
+    width: 24px; height: 30px;
+    margin-left: 10px;
+    border-radius: 4px 9px 4px 4px;
+    background: linear-gradient(180deg, #fff, #f3eff0);
+    border: 1px solid rgba(92, 28, 40, 0.18);
+    box-shadow: 0 2px 6px -2px rgba(60, 20, 30, 0.25);
+    overflow: hidden;
+}
+.up-doc::before {                            /* text lines on the page icon */
+    content: ""; position: absolute; left: 4px; right: 5px; top: 6px; height: 9px;
+    background: repeating-linear-gradient(180deg, rgba(92, 28, 40, 0.22) 0 1.5px, transparent 1.5px 4px);
+}
+.up-tag {
+    position: absolute; left: 2px; right: 2px; bottom: 3px;
+    font-size: 7px; font-weight: 800; line-height: 9px; letter-spacing: 0.02em; text-align: center;
+    color: #fff; background: #c62f36; border-radius: 2px;
+}
+.up-thumb { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.up-pill.has-thumb .up-thumb { display: block; }
+.up-pill.has-thumb .up-doc::before, .up-pill.has-thumb .up-tag { display: none; }
+.up-text {
+    position: relative; z-index: 1;
+    margin-left: 10px; padding-left: 12px; padding-right: 8px;
+    border-left: 1px solid rgba(92, 28, 40, 0.14);
+    font-size: 0.9rem; font-weight: 650; color: var(--text, #23161b);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    min-width: 0;
+    transition: opacity 0.2s, color 0.25s;
+}
+.up-clear {
+    position: relative; z-index: 3; flex: none;
+    display: none; place-items: center;
+    width: 24px; height: 24px; padding: 0; margin-left: 2px;
+    border-radius: 50%; border: 0;
+    color: #7a6168; background: rgba(92, 28, 40, 0.07);
+    cursor: pointer;
+}
+.up-clear:hover { color: #c62f36; background: rgba(198, 47, 54, 0.12); }
+.up-pct {
+    position: absolute; bottom: calc(100% + 4px); left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.72rem; font-weight: 750; font-variant-numeric: tabular-nums;
+    color: #8a7a80;
+    transition: color 0.25s;
+    pointer-events: none;
+}
+.up-pct[data-band="high"] { color: #c47f12; }
+.up-pct[data-band="done"] { color: var(--done-green); }
+.up-bar {
+    position: absolute; left: 22px; right: 22px; bottom: 3px; height: 3px; z-index: 1;
+    border-radius: 3px; background: rgba(19, 138, 75, 0.14);
+    overflow: hidden; display: none;
+}
+.up-bar span { display: block; height: 100%; background: var(--done-green); transform: scaleX(0); transform-origin: left; transition: transform 0.2s linear; }
+.up-fill {
+    position: absolute; inset: 0; z-index: 0;
+    border-radius: inherit;
+    background: var(--done-green);
+    transform: scaleX(0); transform-origin: right center;
+    transition: transform 0.32s cubic-bezier(0.6, 0, 0.3, 1);
+}
+
+/* dragging a file over it */
+.up-pill.is-over {
+    background: var(--done-green-soft);
+    border: 1.5px dashed var(--done-green-edge);
+    transform: scale(1.02);
+}
+.up-pill.is-over .up-text { color: #1d6b41; }
+.up-pill.is-over .up-ico { color: var(--done-green); border-color: rgba(46, 155, 95, 0.4); }
+
+/* a file was picked: it drops into the pill and the pill bounces */
+.up-pill[data-state="ready"] .up-doc,
+.up-pill[data-state="uploading"] .up-doc { display: block; }
+.up-pill[data-state="ready"] .up-clear { display: grid; }
+.up-pill.up-dropped { animation: up-bump 0.5s var(--spring); }
+.up-pill.up-dropped .up-doc { animation: up-drop 0.5s var(--spring); }
+
+/* uploading */
+.up-pill[data-state="uploading"] .up-bar { display: block; }
+.up-pill[data-state="uploading"] { cursor: progress; }
+
+/* finish: green sweep -> arrow lifts -> check -> shrink to "Uploaded" */
+.up-pill[data-state="filling"] .up-fill, .up-pill[data-state="lifted"] .up-fill,
+.up-pill[data-state="checked"] .up-fill, .up-pill[data-state="done"] .up-fill { transform: scaleX(1); }
+.up-pill[data-state="filling"], .up-pill[data-state="lifted"], .up-pill[data-state="checked"], .up-pill[data-state="done"] {
+    border-color: var(--done-green);
+    box-shadow: 0 12px 26px -14px rgba(19, 138, 75, 0.8);
+}
+.up-pill[data-state="filling"] .up-text, .up-pill[data-state="lifted"] .up-text, .up-pill[data-state="checked"] .up-text,
+.up-pill[data-state="filling"] .up-doc, .up-pill[data-state="lifted"] .up-doc, .up-pill[data-state="checked"] .up-doc,
+.up-pill[data-state="done"] .up-doc, .up-pill[data-state="filling"] .up-pct, .up-pill[data-state="lifted"] .up-pct,
+.up-pill[data-state="checked"] .up-pct, .up-pill[data-state="done"] .up-pct { opacity: 0; }
+.up-pill[data-state="filling"] .up-text, .up-pill[data-state="lifted"] .up-text,
+.up-pill[data-state="checked"] .up-text { color: #fff; transition: opacity 0.2s; }
+.up-pill[data-state="filling"] .up-ico, .up-pill[data-state="lifted"] .up-ico,
+.up-pill[data-state="checked"] .up-ico, .up-pill[data-state="done"] .up-ico {
+    color: #fff; background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.45); box-shadow: none;
+}
+.up-pill[data-state="lifted"] .up-arrow { animation: up-lift 0.32s var(--spring) both; }
+.up-pill[data-state="checked"] .up-check-path,
+.up-pill[data-state="done"] .up-check-path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: ss-draw 0.28s ease-out forwards; }
+.up-pill[data-state="checked"] .up-ico { transform: scale(1.12); }
+.up-pill.up-shrunk { min-width: 0; padding-right: 14px; }
+.up-pill[data-state="done"] .up-text { opacity: 1; color: #fff; border-left-color: transparent; padding-left: 2px; margin-left: 4px; }
+.up-pill[data-state="done"] .up-ico { width: 26px; height: 26px; background: transparent; border-color: transparent; }
+.up-pill.up-shake { animation: ss-shake 0.4s ease; border-color: #d0453f; }
+
+@keyframes up-bump { 0% { transform: scale(1, 1); } 35% { transform: scale(1.03, 1.12); } 65% { transform: scale(0.99, 0.95); } 100% { transform: scale(1, 1); } }
+@keyframes up-drop { 0% { transform: translateY(-34px) rotate(-12deg) scale(0.85); opacity: 0; } 60% { transform: translateY(3px) rotate(2deg) scale(1.02); opacity: 1; } 100% { transform: none; } }
+@keyframes up-lift { 0% { transform: translateY(0); } 50% { transform: translateY(-4px); } 100% { transform: translateY(-1px); } }
+
+@media (max-width: 600px) {
+    .up-pill { width: 100%; }
+    .up-pill.up-shrunk { width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ss-spin, button.ss-busy::after, button.ss-done, button.ss-done::before, .ss-check path, .ss-shake,
+    .up-pill, .up-pill *, .up-pill.up-dropped, .up-pill.up-dropped .up-doc { animation: none !important; transition: none !important; }
+    .ss-check path, .up-check-path { stroke-dashoffset: 0 !important; }
+}
+@media print { .up-clear, .up-pct, .up-bar { display: none !important; } }
