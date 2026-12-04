@@ -4,3 +4,8 @@ __pycache__/
 *.pyc
 inventory.db
 *.db
+
+# files uploaded through the app (stored in the database; the disk copy is not code)
+app/static/uploads/**
+!app/static/uploads/**/
+!app/static/uploads/**/.gitkeep
