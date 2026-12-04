@@ -14,9 +14,23 @@
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/rn-colour-logo.png') }}">
     {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/folio.css') }}">
+    <link rel="preload" href="{{ url_for('static', filename='fonts/fraunces-latin-600-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <script>
+    /* Rose Folio boot: collapsed sidebar before first paint; cards wait for their entrance
+       (folio.js), never longer than 2 s. */
+    (function (r) {
+        try { if (localStorage.getItem('rnSidebarCollapsed') === '1') r.classList.add('sidebar-collapsed'); } catch (e) {}
+        if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && 'IntersectionObserver' in window) {
+            r.classList.add('fx-boot');
+            setTimeout(function () { r.classList.remove('fx-boot'); }, 2000);
+        }
+    })(document.documentElement);
+    </script>
     <script src="{{ url_for('static', filename='js/safe-submit.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/silk-bg.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/upload-pill.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/folio.js') }}" defer></script>
 </head>
 <body>
     <canvas id="silk-bg" aria-hidden="true"></canvas>
@@ -171,6 +185,9 @@
                     Logout
                 </a>
             </div>
+            <button type="button" class="sidebar-collapse" data-sidebar-collapse>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse sidebar</span>
+            </button>
         </div>
     </nav>
     {% endif %}
@@ -178,7 +195,13 @@
     <main class="{% if current_user.is_authenticated and active_module %}with-sidebar{% endif %}">
         {% if current_user.is_authenticated and active_module and request.endpoint != 'auth.choose_module' %}
         <div class="module-switcher">
+            <button type="button" class="folio-search" data-palette-open aria-label="Find a page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <span class="folio-search-text">Find a page, report or module…</span>
+                <kbd>Ctrl K</kbd>
+            </button>
             <span class="module-switcher-label">{{ module_label }}</span>
+            <span class="folio-date" aria-hidden="true"><strong data-folio-day></strong><small data-folio-time></small></span>
             <select class="module-switch-select" aria-label="Switch module" onchange="if(this.value) window.location.href=this.value">
                 {% for mod in all_modules %}
                 <option value="{{ mod.url }}" {% if mod.active %}selected{% endif %}>{{ mod.label }}</option>
@@ -187,6 +210,10 @@
             {% if current_user.is_authenticated and not current_user.is_dashboard_only() and active_module not in ('home_ledger', 'bank_ledger', 'jobs') %}
             <a href="{{ url_for('pdf.builder', module=active_module) }}" class="btn btn-sm btn-primary">Generate PDF</a>
             {% endif %}
+            <span class="folio-user" title="{{ current_user.username }} ({{ current_user.role }})">
+                <span class="user-avatar" aria-hidden="true">{{ current_user.username[:1] }}</span>
+                <span class="user-meta-top"><strong>{{ current_user.username }}</strong><small>{{ current_user.role }}</small></span>
+            </span>
         </div>
         {% endif %}
 
