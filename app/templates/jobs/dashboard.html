@@ -5,9 +5,11 @@
 {% set full_access = not current_user.is_dashboard_only() %}
 {% include "materials/_glass_kit.html" %}
 {% include "jobs/_glass_jobs.html" %}
+{% include "jobs/_folio_jobs.html" %}
 <div class="page-header">
     <div>
-        <h1>Job Planning</h1>
+        <p class="fj-greet"><span data-greeting>Hello</span>, {{ current_user.username }}</p>
+        <h1>Job <em>Planning</em></h1>
         <p class="page-subtitle">Overview — {{ stats.today.strftime('%d %B %Y') }}. Every open job's materials are checked live against In Hall + Machine Hall stock.</p>
     </div>
     {% if full_access %}
@@ -72,92 +74,131 @@
 </div>
 {% endif %}
 
-<div class="card">
-    <div class="card-header-row">
-        <h2>Open Jobs<span class="gl-count">{{ stats.open|length }}</span></h2>
+{# ---- Job board: open jobs pinned on cork, by status ---- #}
+{% set pending_rows = stats.open|selectattr('job.status', 'equalto', 'pending')|list %}
+{% set printing_rows = stats.open|selectattr('job.status', 'equalto', 'in_progress')|list %}
+{% set pin_limit = 10 if full_access else 1000 %}
+{% macro pin(row) -%}
+{%- set job = row.job -%}
+{%- set tag = 'a' if full_access else 'div' -%}
+<{{ tag }} class="pin-card fj-pin {{ 'fj-pin--ready' if row.ready else 'fj-pin--short' }}"{% if full_access %} href="{{ url_for('jobs.job_detail', job_id=job.id) }}"{% endif %}>
+    <span class="fj-pin-top"><span>{{ job.job_number }}</span><span class="fj-pin-date">{{ job.job_date.strftime('%d-%m-%Y') }}</span></span>
+    <strong class="fj-pin-name">{{ job.job_name }}</strong>
+    <span class="fj-pin-cust">{{ job.customer_name or 'No customer / party' }}</span>
+    <span class="fj-pin-qty"><span>To produce</span><strong>{{ jm.produce(job) }}</strong></span>
+    <span class="fj-pin-foot">
+        {%- if row.ready -%}
+        <span class="badge badge-green">Ready</span>
+        {%- else -%}
+        <span class="badge badge-red">Stock Short</span>
+        <span class="fj-pin-why">
+            {%- if row.not_in_stock %}{{ row.not_in_stock|length }} not in stock{% endif %}
+            {%- if row.not_in_stock and row.short %} · {% endif %}
+            {%- if row.short %}{{ row.short|length }} short{% endif -%}
+        </span>
+        {%- endif -%}
+        {%- if full_access %}<span class="fj-pin-open">Open →</span>{% endif -%}
+    </span>
+</{{ tag }}>
+{%- endmacro %}
+{% macro more(rows) -%}
+{%- if rows|length > pin_limit -%}
+<a class="fj-pin-more" href="{{ url_for('jobs.pending_jobs') }}">+ {{ rows|length - pin_limit }} more on Pending Jobs →</a>
+{%- endif -%}
+{%- endmacro %}
+
+<section class="fj-board" aria-label="Job board">
+    <div class="fj-section-head">
+        <h2 class="fj-section-title">Job <em>board</em><span class="gl-count">{{ stats.open|length }} open</span></h2>
         {% if full_access %}
         <a href="{{ url_for('jobs.pending_jobs') }}" class="btn btn-sm btn-secondary">Open Pending Jobs</a>
         {% endif %}
     </div>
-    <div class="table-scroll">
-        <table class="data-table gl-stack">
-            <thead>
-                <tr>
-                    <th>Job No</th>
-                    <th>Date</th>
-                    <th>Job Name</th>
-                    <th>Customer / Party</th>
-                    <th>To Produce</th>
-                    <th>Status</th>
-                    <th>Stock Check</th>
-                    {% if full_access %}<th></th>{% endif %}
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in stats.open %}
-                {% set job = row.job %}
-                <tr{% if not row.ready %} class="job-row-short"{% endif %}>
-                    <td data-label="Job No" class="job-nowrap"><span class="gjob-no">{{ job.job_number }}</span></td>
-                    <td data-label="Date" class="job-nowrap">{{ job.job_date.strftime('%d-%m-%Y') }}</td>
-                    <td class="gl-title gl-wrap">{{ job.job_name }}</td>
-                    <td data-label="Customer / Party" class="gl-wrap">{{ job.customer_name or '—' }}</td>
-                    <td data-label="To Produce" class="job-produce-cell">{{ jm.produce(job) }}</td>
-                    <td data-label="Status">{{ jm.status_badge(job) }}</td>
-                    <td data-label="Stock Check" class="job-nowrap gjob-verdict">{{ jm.verdict_badge(row) }}</td>
-                    {% if full_access %}
-                    <td class="table-actions"><a href="{{ url_for('jobs.job_detail', job_id=job.id) }}" class="btn btn-sm btn-secondary">View</a></td>
-                    {% endif %}
-                </tr>
-                {% else %}
-                <tr><td colspan="{{ 8 if full_access else 7 }}" class="empty">No open jobs. {% if full_access and current_user.can_edit() %}<a href="{{ url_for('jobs.new_job') }}">Add a new job</a>.{% endif %}</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <div class="corkboard fj-cork">
+        <div class="cork-col">
+            <h3 class="cork-title"><span><i class="fj-cork-dot fj-cork-dot--pending"></i>Pending</span><span class="fj-count">{{ pending_rows|length }}</span></h3>
+            {% for row in pending_rows[:pin_limit] %}{{ pin(row) }}{% else %}
+            <div class="fj-pin-empty">Nothing waiting to print.{% if full_access and current_user.can_edit() %}<br><a href="{{ url_for('jobs.new_job') }}">Add a new job</a>{% endif %}</div>
+            {% endfor %}
+            {{ more(pending_rows) }}
+        </div>
+        <div class="cork-col">
+            <h3 class="cork-title"><span><i class="fj-cork-dot fj-cork-dot--in_progress"></i>In Printing</span><span class="fj-count">{{ printing_rows|length }}</span></h3>
+            {% for row in printing_rows[:pin_limit] %}{{ pin(row) }}{% else %}
+            <div class="fj-pin-empty">No job on the machine.</div>
+            {% endfor %}
+            {{ more(printing_rows) }}
+        </div>
+        <div class="cork-col">
+            <h3 class="cork-title"><span><i class="fj-cork-dot fj-cork-dot--completed"></i>Recently Completed</span><span class="fj-count">{{ recently_completed|length }}</span></h3>
+            {% for job in recently_completed %}
+            {% set tag = 'a' if full_access else 'div' %}
+            <{{ tag }} class="pin-card fj-pin fj-pin--done"{% if full_access %} href="{{ url_for('jobs.job_detail', job_id=job.id) }}"{% endif %}>
+                <span class="fj-pin-top"><span>{{ job.job_number }}</span><span class="fj-pin-date">{{ job.job_date.strftime('%d-%m-%Y') }}</span></span>
+                <strong class="fj-pin-name">{{ job.job_name }}</strong>
+                <span class="fj-pin-cust">{{ job.customer_name or 'No customer / party' }}</span>
+                <span class="fj-pin-qty"><span>Produced</span><strong>{{ jm.produce(job) }}</strong></span>
+                <span class="fj-pin-foot">
+                    {{- jm.status_badge(job) -}}
+                    {%- if job.completed_at %}<span class="fj-pin-why fj-pin-when">{{ to_pkt(job.completed_at).strftime('%d-%m-%Y') }}</span>{% endif -%}
+                    {%- if full_access %}<span class="fj-pin-open">Open →</span>{% endif -%}
+                </span>
+            </{{ tag }}>
+            {% else %}
+            <div class="fj-pin-empty">No completed jobs yet.</div>
+            {% endfor %}
+        </div>
     </div>
-</div>
+</section>
 
-<div class="card">
-    <div class="card-header-row">
-        <h2>Recent Jobs</h2>
-        {% if full_access %}
-        <a href="{{ url_for('jobs.jobs_list') }}" class="btn btn-sm btn-secondary">All Jobs Added</a>
-        {% endif %}
-    </div>
-    <div class="table-scroll">
-        <table class="data-table compact gl-stack">
-            <thead>
-                <tr>
-                    <th>Job No</th>
-                    <th>Date</th>
-                    <th>Job Name</th>
-                    <th>Customer / Party</th>
-                    <th>To Produce</th>
-                    <th class="num">Materials</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for job in stats.recent %}
-                <tr>
-                    <td data-label="Job No" class="job-nowrap">
-                        {% if full_access %}
-                        <a href="{{ url_for('jobs.job_detail', job_id=job.id) }}" class="job-link gjob-no">{{ job.job_number }}</a>
-                        {% else %}
-                        <span class="gjob-no">{{ job.job_number }}</span>
-                        {% endif %}
-                    </td>
-                    <td data-label="Date" class="job-nowrap">{{ job.job_date.strftime('%d-%m-%Y') }}</td>
-                    <td class="gl-title gl-wrap">{{ job.job_name }}</td>
-                    <td data-label="Customer / Party" class="gl-wrap">{{ job.customer_name or '—' }}</td>
-                    <td data-label="To Produce" class="job-produce-cell">{{ jm.produce(job) }}</td>
-                    <td data-label="Materials" class="num">{{ job.materials|length }}</td>
-                    <td data-label="Status">{{ jm.status_badge(job) }}</td>
-                </tr>
-                {% else %}
-                <tr><td colspan="7" class="empty">No jobs added yet</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+{# ---- Recent jobs on the job pad ---- #}
+<div class="legal-pad fj-pad">
+    <div class="legal-pad-head">RN COLOUR · JOB PAD · NO. 12</div>
+    <div class="legal-pad-body">
+        <div class="fj-ruled fj-row fj-pad-title fj-line">
+            <h2 class="hand-heading">Recent jobs</h2>
+            <span class="fj-pad-meta">last {{ stats.recent|length }} added</span>
+            {% if full_access %}
+            <a href="{{ url_for('jobs.jobs_list') }}" class="btn btn-sm btn-secondary">All Jobs Added</a>
+            {% endif %}
+        </div>
+        <div class="table-scroll">
+            <table class="data-table compact gl-stack">
+                <thead>
+                    <tr>
+                        <th>Job No</th>
+                        <th>Date</th>
+                        <th>Job Name</th>
+                        <th>Customer / Party</th>
+                        <th>To Produce</th>
+                        <th class="num">Materials</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for job in stats.recent %}
+                    <tr>
+                        <td data-label="Job No" class="job-nowrap">
+                            {% if full_access %}
+                            <a href="{{ url_for('jobs.job_detail', job_id=job.id) }}" class="job-link gjob-no">{{ job.job_number }}</a>
+                            {% else %}
+                            <span class="gjob-no">{{ job.job_number }}</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Date" class="job-nowrap">{{ job.job_date.strftime('%d-%m-%Y') }}</td>
+                        <td class="gl-title gl-wrap"><span class="fj-hand">{{ job.job_name }}</span></td>
+                        <td data-label="Customer / Party" class="gl-wrap">{{ job.customer_name or '—' }}</td>
+                        <td data-label="To Produce" class="job-produce-cell">{{ jm.produce(job) }}</td>
+                        <td data-label="Materials" class="num">{{ job.materials|length }}</td>
+                        <td data-label="Status">{{ jm.status_badge(job) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" class="empty">No jobs added yet</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="fj-ruled fj-pad-filler"></div>
     </div>
 </div>
 

@@ -40,6 +40,20 @@
     <div class="gk-card-head">
         <h2>Saved Companies <span class="gk-count">{{ companies|length }}</span></h2>
     </div>
+    {%- if companies %}
+    <div class="rf-folders" aria-label="Companies at a glance">
+        {%- for company in companies %}
+        {%- set _n = company.chemical_items.count() %}
+        <a class="folder-card rf-folder" href="{{ url_for('chemicals.live_inventory', company_id=company.id) }}">
+            <span class="folder-tab">Chemicals</span>
+            <span class="rf-folder-name">{{ company.name }}</span>
+            <span class="rf-folder-figure">{{ _n }}<small>{{ 'item' if _n == 1 else 'items' }}</small></span>
+            <span class="rf-folder-sub">Added {{ company.created_at.strftime('%d-%m-%Y') }}</span>
+            <span class="rf-folder-go">Live stock ›</span>
+        </a>
+        {%- endfor %}
+    </div>
+    {%- endif %}
     <div class="table-scroll gk-table">
     <table class="data-table">
         <thead><tr><th>Company Name</th><th>Added On</th>{% if current_user.can_edit() %}<th>Actions</th>{% endif %}</tr></thead>

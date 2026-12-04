@@ -38,6 +38,11 @@
     --ink: #2a1519;
     --ink-soft: #6b5258;
     --rose-italic: #a8263b;
+
+    /* "info" blue → fountain-pen ink, so blue chips sit on the paper */
+    --tint-blue: rgba(46, 72, 120, 0.10);
+    --tint-blue-border: rgba(46, 72, 120, 0.26);
+    --tint-blue-text: #2b416c;
     --brass-1: #f2d9a0;
     --brass-2: #c99a4b;
     --brass-3: #8f6424;
@@ -224,7 +229,7 @@ body::before {
     html.sidebar-collapsed .sidebar .user-badge { justify-content: center; margin-bottom: 0; }
     html.sidebar-collapsed .sidebar-collapse { justify-content: center; }
     html.sidebar-collapsed .sidebar-collapse svg { transform: rotate(180deg); }
-    .sidebar, main.with-sidebar { transition: width 0.28s ease, margin-left 0.28s ease; }
+    html.sidebar-anim .sidebar, html.sidebar-anim main.with-sidebar { transition: width 0.28s ease, margin-left 0.28s ease; }   /* only while the button is pressed */
 }
 
 /* ---------- top bar: brushed pearl strip with a sunken search well ---------- */
@@ -364,7 +369,7 @@ input:focus, select:focus, textarea:focus {
 /* sticky notes: <div class="sticky-board"><div class="sticky-note sticky-note--cream">
      <span class="note-label">This week</span><strong class="note-hand">3 jobs pending</strong>
      <span class="note-sub">2 short of stock</span></div>…</div> */
-.sticky-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1.1rem; margin: 0.25rem 0 1.4rem; }
+.sticky-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1.1rem; margin: 0.25rem 0 1.4rem; }  /* notes keep note size */
 .sticky-note {
     --note: var(--note-cream);
     position: relative;
@@ -427,7 +432,8 @@ a.sticky-note { text-decoration: none; }
 }
 .legal-pad-body .data-table, .legal-pad-body table { background: transparent !important; }
 .legal-pad-body .data-table th { background: transparent !important; border-bottom-color: rgba(214, 58, 72, 0.35) !important; }
-.legal-pad-body .data-table td { border-bottom: 1px solid rgba(120, 150, 200, 0.35) !important; font-family: var(--hand); font-size: 1.18rem; font-weight: 600; color: #2b1a1e; }
+.legal-pad-body .data-table td { border-bottom: 1px solid rgba(120, 150, 200, 0.35) !important; color: #2b1a1e; }
+.legal-pad-body .hand, .legal-pad-body td.hand { font-family: var(--hand); font-size: 1.18rem; font-weight: 600; }
 .legal-pad .hand-heading { font-family: var(--hand); font-weight: 600; font-size: 1.5rem; color: #a8263b; }
 
 /* cork board: <div class="corkboard"><div class="cork-col"><h3 class="cork-title">Pending</h3>
@@ -474,7 +480,7 @@ a.sticky-note { text-decoration: none; }
 
 /* manila folder: <a class="folder-card"><span class="folder-tab">Supplier</span> ...</a> */
 .folder-card {
-    position: relative; display: block;
+    position: relative; display: block; isolation: isolate;
     margin-top: 14px; padding: 1rem 1rem 0.9rem;
     color: var(--ink); text-decoration: none;
     background: var(--grain), linear-gradient(180deg, #f9e2cf 0%, #f1d0b9 100%);
@@ -483,10 +489,9 @@ a.sticky-note { text-decoration: none; }
     transition: transform 0.2s, box-shadow 0.2s;
 }
 .folder-card:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 0 1px rgba(150, 80, 50, 0.22), 0 18px 28px -14px rgba(90, 40, 20, 0.6); }
-.folder-card::after {                       /* the paper peeking out of the folder */
-    content: ""; position: absolute; top: -7px; right: 14px; width: 46%; height: 12px;
+.folder-card::after {                       /* the paper peeking out above the folder's edge */
+    content: ""; position: absolute; top: -7px; right: 14px; width: 46%; height: 7px;
     background: #fffaf6; border-radius: 3px 3px 0 0; box-shadow: 0 -1px 0 rgba(120, 38, 50, 0.08);
-    z-index: -1;
 }
 .folder-tab {
     position: absolute; top: -14px; left: 0;
@@ -569,7 +574,7 @@ html.is-leaving main > *:not(.module-switcher) { transition: opacity 0.18s ease,
     .sticky-board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }
     .note-hand { font-size: 1.35rem; }
 }
-@media (max-width: 420px) { .sticky-board { grid-template-columns: 1fr; } }
+@media (max-width: 340px) { .sticky-board { grid-template-columns: 1fr; } }
 
 @media (prefers-reduced-motion: reduce) {
     .fx-in, .sticky-note.fx-in, .palette, .palette-scrim.is-open { animation: none !important; }
@@ -585,3 +590,7 @@ html.is-leaving main > *:not(.module-switcher) { transition: opacity 0.18s ease,
 
 /* boot: cards wait (hidden) for their entrance; folio.js lifts this, or the 2 s timer does */
 html.fx-boot main > *:not(.module-switcher):not(.flash-container) { opacity: 0; }
+
+/* plain text links (no class): rose ink instead of the old blue */
+main a:not([class]) { color: var(--rose-italic); text-decoration-color: rgba(168, 38, 59, 0.35); }
+main a:not([class]):hover { color: #7c1016; text-decoration-color: currentColor; }

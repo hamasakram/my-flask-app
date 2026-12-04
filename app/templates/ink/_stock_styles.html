@@ -170,3 +170,44 @@
     .ink-cat-row-new { animation: none; }
 }
 </style>
+{#- Rose Folio: low / out-of-stock callout as a taped sticky note, serif can counts, ledger column strip. -#}
+{%- if not ((request.endpoint or '').endswith('dashboard') or request.blueprint in ('jobs', 'sh_main')) %}
+<style>
+.ink-fams { gap: 0.75rem; }
+.ink-fams .ink-attn { position: relative; overflow: visible; border-radius: 2px 2px 14px 3px / 2px 2px 8px 3px; padding-top: 0.85rem;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 30%), var(--grain), var(--note-peach);
+    box-shadow: 0 1px 1px rgba(70, 20, 30, 0.12), 0 12px 20px -12px rgba(70, 20, 30, 0.45), inset 0 -10px 18px -14px rgba(70, 20, 30, 0.35);
+    transform: rotate(0.8deg); }
+.ink-fams .ink-attn::before { content: ""; position: absolute; top: -9px; left: 50%; width: 70px; height: 19px; transform: translateX(-50%) rotate(-2deg); pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 250, 240, 0.55)); box-shadow: 0 1px 2px rgba(70, 20, 30, 0.12);
+    border-left: 1px dashed rgba(120, 38, 50, 0.10); border-right: 1px dashed rgba(120, 38, 50, 0.10); }
+.ink-fams .ink-attn:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 30%), var(--grain), var(--note-peach); transform: rotate(0deg) translateY(-3px); box-shadow: 0 2px 2px rgba(70, 20, 30, 0.12), 0 20px 28px -14px rgba(70, 20, 30, 0.5); }
+.ink-fams .ink-attn[aria-pressed="true"] { transform: rotate(0deg); background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 30%), var(--grain), #f6cdb3;
+    box-shadow: inset 0 0 0 2px rgba(178, 30, 34, 0.55), 0 1px 1px rgba(70, 20, 30, 0.12), 0 8px 14px -10px rgba(70, 20, 30, 0.45); }
+.ink-fams .ink-attn .ih-fam-name { font-family: var(--hand); font-size: 1.4rem; font-weight: 600; line-height: 1.05; color: #3a1018; }
+.ink-fams .ink-attn .ih-fam-kg { color: #8a2a10; }
+.ink-fams .ink-attn .ih-fam-rolls { color: rgba(58, 16, 24, 0.72); }
+.ink-fams .ink-attn-none, .ink-fams .ink-attn-none:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 30%), var(--grain), var(--note-mint); transform: rotate(-0.6deg); }
+.ink-fams .ink-attn-none .ih-fam-kg { color: #0b5a3c; }
+.ink-attn-icon { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55); }
+
+.ink-chip-low[aria-pressed="false"] { color: #7a2e0e; background: var(--grain), var(--note-peach); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 0 1px rgba(150, 70, 30, 0.22), 0 2px 5px -3px rgba(70, 20, 30, 0.35); }
+.ink-chip-low[aria-pressed="false"]:hover { background: var(--grain), #f7d1b8; }
+.ink-chip-low[aria-pressed="false"] span { color: #7a2e0e; }
+.ink-chip-sep { background: rgba(120, 38, 50, 0.18); }
+
+.ink-page .ink-cols { color: var(--leather-2); background: var(--grain), linear-gradient(180deg, #fbf1ed, #f2e2dc); border-bottom: 1px solid rgba(178, 30, 34, 0.22); letter-spacing: 0.09em; }
+.ink-cans strong, .ink-now strong, .ink-total strong { font-family: var(--serif); font-weight: 600; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.ink-row:hover, .ink-cat-row:hover { background: rgba(255, 236, 236, 0.5); }
+.ink-row-out { background: rgba(214, 58, 72, 0.05); }
+.ink-colour { font-weight: 650; color: var(--ink); }
+.ink-code { color: #4c1d24; background: #fffaf7; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.20), 0 1px 2px rgba(70, 20, 30, 0.10); }
+.ink-code b { color: #3a1018; }
+.ink-code-none { background: transparent; box-shadow: none; }
+.ink-flow b { color: var(--ink); }
+.ink-dup { color: #7a2e0e; background: var(--grain), var(--note-peach); box-shadow: 0 1px 1px rgba(70, 20, 30, 0.10), 0 8px 14px -10px rgba(70, 20, 30, 0.45); border-radius: 3px 3px 12px 3px; }
+@media (max-width: 760px) {
+    .ink-fams .ink-attn { transform: rotate(0.5deg); }
+}
+</style>
+{%- endif %}

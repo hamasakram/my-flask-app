@@ -237,7 +237,10 @@
         Array.prototype.forEach.call(document.querySelectorAll('[data-sidebar-collapse]'), function (btn) {
             btn.addEventListener('click', function () {
                 var on = !root.classList.contains('sidebar-collapsed');
+                root.classList.add('sidebar-anim');
                 root.classList.toggle('sidebar-collapsed', on);
+                clearTimeout(collapse.t);
+                collapse.t = setTimeout(function () { root.classList.remove('sidebar-anim'); }, 360);
                 var label = btn.querySelector('span');
                 if (label) { label.textContent = on ? 'Expand sidebar' : 'Collapse sidebar'; }
                 try { localStorage.setItem('rnSidebarCollapsed', on ? '1' : '0'); } catch (e) { /* storage off */ }

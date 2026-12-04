@@ -112,9 +112,9 @@
 {% endif %}
 {% endif %}
 
-<div class="card">
+<div class="card ledger-book">
     <div class="card-header-row">
-        <h2>Client Ledger by Party</h2>
+        <div><span class="lb-kicker">Index of accounts</span><h2>Client Ledger by Party</h2></div>
         <div class="header-actions">
             {% if current_user.can_edit() %}
             <form method="POST" action="{{ url_for('sh_main.sync_party_ledgers') }}" class="inline-form">
@@ -139,7 +139,7 @@
         <tbody>
             {% for block in grouped_parties %}
             <tr>
-                <td><strong>{{ block.party.name }}</strong></td>
+                <td><a class="sh-index-name" href="#party-{{ block.party.id }}"><strong>{{ block.party.name }}</strong></a></td>
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(block.total_sales) }}</td>
                 <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(block.total_payments) }}</td>
                 <td class="num sh-bal"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(block.remaining_balance) }}<span class="sh-drcr sh-drcr-{{ block.remaining_balance_type|lower }}">{{ block.remaining_balance_type }}</span></td>
@@ -154,9 +154,10 @@
 </div>
 
 {% for block in grouped_parties %}
-<div class="card report-party-block">
+<div class="card ledger-book report-party-block" id="party-{{ block.party.id }}">
     <div class="report-party-header">
         <div>
+            <span class="lb-kicker">Client account · Folio {{ loop.index }}</span>
             <h2>{{ block.party.name }}</h2>
             <div class="sh-party-stats">
                 <span class="chip chip-amber">Sales <strong>₨&nbsp;{{ "{:,.0f}".format(block.total_sales) }}</strong></span>

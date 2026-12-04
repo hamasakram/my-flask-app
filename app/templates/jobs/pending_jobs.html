@@ -4,9 +4,10 @@
 {% block content %}
 {% include "materials/_glass_kit.html" %}
 {% include "jobs/_glass_jobs.html" %}
+{% include "jobs/_folio_jobs.html" %}
 <div class="page-header">
     <div>
-        <h1>Pending Jobs</h1>
+        <h1>Pending <em>Jobs</em></h1>
         <p class="page-subtitle">Jobs waiting to print or on the machine, oldest first, with how much to produce and live In Hall + Machine Hall material stock.</p>
     </div>
     <div class="header-actions">
@@ -18,50 +19,38 @@
     </div>
 </div>
 
-<div class="stats-grid">
-    <div class="stat-card accent-orange">
-        <span class="stat-label">Pending / In Printing</span>
-        <span class="stat-value">{{ rows|length }}</span>
-    </div>
-    <div class="stat-card accent-green">
-        <span class="stat-label">Ready to Run</span>
-        <span class="stat-value">{{ ready_count }}</span>
-    </div>
-    <div class="stat-card accent-red">
-        <span class="stat-label">Stock Short</span>
-        <span class="stat-value">{{ short_count }}</span>
-    </div>
-</div>
+{% set total = rows|length %}
+{% set printing_rows = rows|selectattr('job.status', 'equalto', 'in_progress')|list %}
+{% set waiting_rows = rows|rejectattr('job.status', 'equalto', 'in_progress')|list %}
+{% set ring_len = 301.59 %}
+{% set ready_part = (ready_count / total) if total else 0 %}
 
-{% for row in rows %}
-{% set job = row.job %}
-<div class="card job-card {{ 'job-card-ready' if row.ready else 'job-card-short' }}">
-    <div class="job-card-head">
-        <div>
-            <div class="job-card-number">{{ job.job_number }} · {{ job.job_date.strftime('%d-%m-%Y') }}</div>
-            <h2 class="job-card-title"><a href="{{ url_for('jobs.job_detail', job_id=job.id) }}">{{ job.job_name }}</a></h2>
-            <div class="job-card-meta">
-                {{ jm.status_badge(job) }}
-                <span>Customer / Party: <strong>{{ job.customer_name or '—' }}</strong></span>
-                <span class="job-meta-produce">To Produce: <strong>{{ job.production_label or '—' }}</strong></span>
-            </div>
+{% macro entry(row) -%}
+{%- set job = row.job -%}
+<section class="fj-entry {{ 'fj-entry--ready' if row.ready else 'fj-entry--short' }}">
+    <div class="fj-ruled fj-row">
+        <div class="fj-line fj-line--split">
+            <span class="fj-no">{{ job.job_number }} · {{ job.job_date.strftime('%d-%m-%Y') }}</span>
+            <span class="job-card-verdict">
+                {% if row.ready %}
+                <span class="badge badge-green">Ready to run</span>
+                {% else %}
+                {{ jm.verdict_badge(row) }}
+                {% endif %}
+            </span>
         </div>
-        <div class="job-card-verdict">
-            {% if row.ready %}
-            <span class="badge badge-green job-badge-lg">Ready to run</span>
-            {% else %}
-            {{ jm.verdict_badge(row, True) }}
-            {% endif %}
+        <h3 class="fj-entry-title"><a href="{{ url_for('jobs.job_detail', job_id=job.id) }}" class="fj-hand">{{ job.job_name }}</a>{{ jm.status_badge(job) }}</h3>
+        <div class="fj-line fj-pad-meta">
+            <span>Customer / Party: <strong>{{ job.customer_name or '—' }}</strong></span>
+            <span class="job-meta-produce">To Produce: <strong>{{ job.production_label or '—' }}</strong></span>
         </div>
     </div>
 
     {{ jm.stock_alert(row) }}
     {{ jm.now_available_note(row) }}
 
-    <div class="job-card-body">
-        <h3 class="job-subhead">Materials</h3>
-        <div class="table-scroll">
-        <table class="data-table compact gl-stack">
+    <div class="table-scroll">
+        <table class="data-table compact gl-stack fj-mat-table">
             <thead><tr><th>#</th><th>Material</th><th>Required</th><th>In Hall</th><th>Machine Hall</th><th>Total Available</th><th>Status</th></tr></thead>
             <tbody>
                 {% for m in row.materials %}
@@ -79,10 +68,9 @@
                 {% endfor %}
             </tbody>
         </table>
-        </div>
     </div>
 
-    <div class="job-card-actions">
+    <div class="fj-ruled job-card-actions">
         <a href="{{ url_for('jobs.job_detail', job_id=job.id) }}" class="btn btn-sm btn-secondary">View</a>
         <a href="{{ url_for('jobs.job_pdf', job_id=job.id) }}" class="btn btn-sm btn-secondary" target="_blank">Job Card PDF</a>
         {% if current_user.can_edit() %}
@@ -91,10 +79,69 @@
         {{ jm.status_buttons(job, request.path) }}
         {% endif %}
     </div>
+</section>
+{%- endmacro %}
+
+<div class="fj-pad-layout">
+    <div class="legal-pad fj-pad">
+        <div class="legal-pad-head">RN COLOUR · JOB PAD · NO. 12</div>
+        <div class="legal-pad-body">
+            <div class="fj-ruled fj-row fj-pad-title fj-line">
+                <h2 class="hand-heading">Pending &amp; in printing</h2>
+                <span class="fj-pad-meta"><strong>{{ total }}</strong> job{{ '' if total == 1 else 's' }} · oldest first</span>
+            </div>
+
+            {% if printing_rows %}
+            <div class="fj-ruled fj-row fj-group">
+                <div class="fj-group-title"><span class="fj-hand-title">On the machine</span><small>In printing · {{ printing_rows|length }}</small></div>
+            </div>
+            {% for row in printing_rows %}{{ entry(row) }}{% endfor %}
+            {% endif %}
+
+            {% if waiting_rows %}
+            <div class="fj-ruled fj-row fj-group">
+                <div class="fj-group-title"><span class="fj-hand-title">Waiting to print</span><small>Pending · {{ waiting_rows|length }}</small></div>
+            </div>
+            {% for row in waiting_rows %}{{ entry(row) }}{% endfor %}
+            {% endif %}
+
+            {% if not rows %}
+            <div class="fj-ruled fj-row fj-entry">
+                <p class="fj-line" style="margin:0"><span class="fj-hand">No pending jobs right now.</span>{% if current_user.can_edit() %}<span><a href="{{ url_for('jobs.new_job') }}">Add a new job</a>.</span>{% endif %}</p>
+            </div>
+            {% endif %}
+            <div class="fj-ruled fj-pad-filler"></div>
+        </div>
+    </div>
+
+    <aside class="fj-aside" aria-label="Pending jobs summary">
+        <div class="card fj-ring-card" data-fx>
+            <span class="stat-label">Ready to Run</span>
+            <div class="fj-ring" role="img" aria-label="{{ ready_count }} of {{ total }} open jobs are ready to run">
+                <svg viewBox="0 0 120 120" aria-hidden="true">
+                    <defs><linearGradient id="fjRingGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0606a"/><stop offset="1" stop-color="#8b1318"/></linearGradient></defs>
+                    <circle class="fj-ring-track" cx="60" cy="60" r="48"/>
+                    {% if ready_count %}<circle class="fj-ring-value" cx="60" cy="60" r="48" stroke-dasharray="{{ '%.2f'|format(ring_len * ready_part) }} {{ ring_len }}"/>{% endif %}
+                </svg>
+                <div class="fj-ring-center"><strong>{{ ready_count }}<span style="font-size:1.1rem;color:var(--ink-soft)">/{{ total }}</span></strong><span>{{ (ready_part * 100)|round|int }}% ready</span></div>
+            </div>
+            <div class="fj-ring-legend">
+                <span><i style="background:#2e8b57"></i>Ready <b>{{ ready_count }}</b></span>
+                <span><i style="background:#c8323c"></i>Stock short <b>{{ short_count }}</b></span>
+            </div>
+        </div>
+        <div class="sticky-board">
+            <div class="sticky-note sticky-note--cream">
+                <span class="note-label">Pending / In Printing</span>
+                <strong class="note-hand"><span class="fj-note-num">{{ total }}</span> open job{{ '' if total == 1 else 's' }}</strong>
+                <span class="note-sub">{{ waiting_rows|length }} waiting · {{ printing_rows|length }} on the machine</span>
+            </div>
+            <div class="sticky-note sticky-note--{{ 'rose' if short_count else 'mint' }}">
+                <span class="note-label">Stock Short</span>
+                <strong class="note-hand"><span class="fj-note-num">{{ short_count }}</span> job{{ '' if short_count == 1 else 's' }}</strong>
+                {% if short_count %}<a class="fj-note-link" href="{{ url_for('jobs.purchase_list') }}">What to buy →</a>{% else %}<span class="note-sub">All materials in stock</span>{% endif %}
+            </div>
+        </div>
+    </aside>
 </div>
-{% else %}
-<div class="card">
-    <p class="empty-state">No pending jobs right now.{% if current_user.can_edit() %} <a href="{{ url_for('jobs.new_job') }}">Add a new job</a>.{% endif %}</p>
-</div>
-{% endfor %}
 {% endblock %}

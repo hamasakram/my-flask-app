@@ -1,0 +1,126 @@
+{#- Rose Folio dashboard pieces: the greeting header and the row of taped sticky notes that open
+    every module dashboard. Import WITH context (the greeting needs current_user):
+        {% import "shared/_folio_dash.html" as fd with context %}
+        {{ fd.styles() }}
+        {% call fd.head('Ink Dashboard', 'Subline…', 'ink') %}…optional header buttons…{% endcall %}
+        {% call fd.board('Ink notes') %}
+            {{ fd.note('cream', 'Label', 'Big handwritten line', 'small handwritten line', href) }}
+        {% endcall %}
+    Notes are read-only summaries of figures the page already has; href is only passed where the
+    user may open that page (dashboard-only users stay on their dashboards). Components themselves
+    (.sticky-board / .sticky-note / .note-*) come from static/css/folio.css. -#}
+
+{% macro styles() %}
+<style>
+/* ---- greeting header ---- */
+.fd-head { align-items: flex-end; margin-bottom: 1.15rem; }
+.fd-head > .fd-head-text { min-width: 0; }
+@media (min-width: 861px) { .fd-head > .fd-head-text { flex: 1 1 24rem; } }
+.fd-head h1 { margin: 0.1rem 0 0.3rem; overflow-wrap: anywhere; }
+.fd-head h1 em.accent { padding-right: 0.06em; }
+.fd-head .page-subtitle { max-width: 48rem; line-height: 1.45; }
+.fd-head .header-actions { flex: 0 1 auto; justify-content: flex-end; }
+.fd-kicker {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    font-size: 0.66rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
+    color: #8a2a3a;
+}
+.fd-kicker::before {
+    content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 55%), var(--fd-dot, #b21e22);
+    box-shadow: 0 0 0 3px rgba(178, 30, 34, 0.10);
+}
+.fd-tone-ink { --fd-dot: #2b2f3a; }
+.fd-tone-materials { --fd-dot: #b21e22; }
+.fd-tone-glue { --fd-dot: #d97706; }
+.fd-tone-chemicals { --fd-dot: #059669; }
+.fd-tone-sh { --fd-dot: #2563eb; }
+.fd-tone-home { --fd-dot: #7c3aed; }
+.fd-tone-bank { --fd-dot: #0284c7; }
+.fd-head.sh-page-header { align-items: center; }
+
+/* ---- sticky notes row ---- */
+.sticky-board.fd-board { margin: 0.35rem 0 1.5rem; padding-top: 0.35rem; }
+@media (min-width: 861px) { .sticky-board.fd-board { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); } }
+.fd-board .sticky-note { display: flex; flex-direction: column; min-width: 0; }
+.fd-board .note-hand { overflow-wrap: anywhere; }
+.fd-board .note-sub {
+    overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.fd-board .note-go {
+    margin-top: auto; padding-top: 0.35rem; align-self: flex-end;
+    font-size: 0.62rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgba(120, 30, 45, 0.55); transition: color 0.18s, transform 0.18s;
+}
+.fd-board a.sticky-note:hover .note-go, .fd-board a.sticky-note:focus-visible .note-go { color: #a8263b; transform: translateX(2px); }
+.fd-board a.sticky-note:focus-visible { outline: 2px solid rgba(168, 38, 59, 0.55); outline-offset: 3px; }
+.fd-board .note-hand.fd-good { color: #1f5f3a; }
+.fd-board .note-hand.fd-bad { color: #9d1c2c; }
+
+/* stat tiles and big figures on these pages read as printed serif numbers */
+.fd-dash .used-tile-value, .fd-dash .used-hall-main, .fd-dash .gk-amt { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: lining-nums tabular-nums; }
+
+@media (max-width: 860px) {
+    .fd-head { align-items: stretch; }
+    .fd-head .header-actions { justify-content: flex-start; width: 100%; }
+    .fd-head .header-actions .btn { flex: 1 1 auto; }
+    .fd-head.sh-page-header { align-items: center; }
+}
+/* phones: keep two notes a row (one a row makes the board taller than the screen) */
+@media (max-width: 420px) {
+    .sticky-board.fd-board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 0.7rem; margin-bottom: 1.2rem; }
+    .fd-board .sticky-note { min-height: 0; padding: 0.95rem 0.75rem 0.75rem; }
+    .fd-board .sticky-note::before { width: 56px; height: 16px; top: -7px; }
+    .fd-board .note-label { font-size: 0.58rem; letter-spacing: 0.1em; }
+    .fd-board .note-hand { font-size: 1.22rem; }
+    .fd-board .note-sub { font-size: 0.98rem; }
+    .fd-head h1 { font-size: 1.55rem; }
+}
+@media print { .sticky-board.fd-board { display: none; } }
+</style>
+{% endmacro %}
+
+{#- Greeting header. kicker: the dashboard's name; tone: ink|materials|glue|chemicals|sh|home|bank.
+    Buttons for the right-hand side go in the call block. -#}
+{% macro head(kicker, subline=None, tone='materials', extra_class='', logo=None, logo_alt='') -%}
+<header class="page-header fd-head fd-tone-{{ tone }} {{ extra_class }}" data-fx>
+    {% if logo %}<img src="{{ logo }}" alt="{{ logo_alt }}" class="sh-module-logo">{% endif %}
+    <div class="fd-head-text">
+        <span class="fd-kicker">{{ kicker }}</span>
+        <h1><span data-greeting>Good afternoon</span>, <em class="accent">{{ current_user.username }}</em></h1>
+        {% if subline %}<p class="page-subtitle">{{ subline }}</p>{% endif %}
+    </div>
+    {% if caller %}{{ caller() }}{% endif %}
+</header>
+{%- endmacro %}
+
+{% macro board(label='Notes') -%}
+<section class="sticky-board fd-board" aria-label="{{ label }}">
+{{ caller() }}
+</section>
+{%- endmacro %}
+
+{#- One taped note. color: cream|blush|peach|rose|lilac|mint. state: '' | 'good' | 'bad'
+    (colours the big line). href: optional link (whole note is clickable). -#}
+{% macro note(color, label, hand, sub=None, href=None, go='Open', state='') -%}
+{% if href %}<a href="{{ href }}" class="sticky-note sticky-note--{{ color }}">{% else %}<div class="sticky-note sticky-note--{{ color }}">{% endif %}
+    <span class="note-label">{{ label }}</span>
+    <strong class="note-hand{% if state %} fd-{{ state }}{% endif %}">{{ hand }}</strong>
+    {% if sub %}<span class="note-sub">{{ sub }}</span>{% endif %}
+    {% if href %}<span class="note-go" aria-hidden="true">{{ go }} &rarr;</span>{% endif %}
+{% if href %}</a>{% else %}</div>{% endif %}
+{%- endmacro %}
+
+{#- 1234.5 -> "1,235" (places=0) or "1,234.5" (places=1); trailing ".0" is dropped -#}
+{% macro n(v, places=0) -%}
+{%- set s = ("{:,.%df}" % places).format(v or 0) -%}
+{{- s[:-2] if places == 1 and s.endswith('.0') else s -}}
+{%- endmacro %}
+
+{#- Rupee amount for a note, written the way it is by hand: "Rs 1,234,567" (no paisa — the tiles
+    below keep the exact figure; the ₨ glyph is missing from the handwriting font) -#}
+{% macro rs(v) -%}
+{%- set x = (v or 0) | round(0, 'common') -%}
+{{- '−' if x < 0 else '' }}Rs {{ "{:,.0f}".format(x|abs) -}}
+{%- endmacro %}

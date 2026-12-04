@@ -81,7 +81,8 @@
 </div>
 {% endif %}
 
-<div class="card">
+<div class="card ledger-book">
+    <span class="lb-kicker">{{ bank.name if bank else 'Bank' }} · cash book</span>
     <h2>Payment Ledger{% if ledger_rows %}<span class="sh-count">{{ ledger_rows|length }}</span>{% endif %}</h2>
     <table class="data-table sh-table">
         <thead>

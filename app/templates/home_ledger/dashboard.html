@@ -1,19 +1,47 @@
 {% extends "base.html" %}
 {% block title %}Home Ledger Dashboard{% endblock %}
+{% import "shared/_folio_dash.html" as fd with context %}
 {% block content %}
 {% include "shared/_glass_kit.html" %}
-<div class="page-header gk-head">
-    <div>
-        <span class="gk-eyebrow gk-home">Home Ledger</span>
-        <h1>Home Ledger</h1>
-        <p class="page-subtitle">Personal party payments — balances update automatically</p>
-    </div>
+{{ fd.styles() }}
+{% set can_browse = not current_user.is_dashboard_only() %}
+{% call fd.head('Home Ledger', 'Personal party payments — balances update automatically', 'home', 'gk-head') %}
     {% if current_user.can_edit() %}
     <div class="header-actions">
         <a href="{{ url_for('home_ledger.parties') }}" class="btn btn-primary">+ Add Party</a>
     </div>
     {% endif %}
-</div>
+{% endcall %}
+
+{# ---- notes: to pay, to receive, net, biggest balance (amounts only for users who may see them) ---- #}
+{% call fd.board('Home Ledger notes') %}
+{% if current_user.can_view_sensitive() %}
+    {% set hn = namespace(pay_n=0, recv_n=0, top=None) %}
+    {% for item in stats.parties %}
+        {% if item.balance > 0 %}
+            {% if item.party.balance_kind == 'to_pay' %}{% set hn.pay_n = hn.pay_n + 1 %}{% else %}{% set hn.recv_n = hn.recv_n + 1 %}{% endif %}
+            {% if hn.top is none or item.balance > hn.top.balance %}{% set hn.top = item %}{% endif %}
+        {% endif %}
+    {% endfor %}
+    {% set net = stats.total_to_receive - stats.total_to_pay %}
+    {{ fd.note('rose', 'To pay', fd.rs(stats.total_to_pay),
+               'we owe ' ~ hn.pay_n ~ ' part' ~ ('y' if hn.pay_n == 1 else 'ies') if hn.pay_n else 'nothing owed right now',
+               None, 'Open', 'bad' if stats.total_to_pay > 0 else '') }}
+    {{ fd.note('mint', 'To receive', fd.rs(stats.total_to_receive),
+               hn.recv_n ~ ' part' ~ ('y owes' if hn.recv_n == 1 else 'ies owe') ~ ' us' if hn.recv_n else 'nobody owes us right now',
+               None, 'Open', 'good' if stats.total_to_receive > 0 else '') }}
+    {{ fd.note('cream', 'On balance', fd.rs(net|abs) ~ (' in our favour' if net >= 0 else ' we owe'),
+               'across ' ~ stats.party_count ~ ' part' ~ ('y' if stats.party_count == 1 else 'ies'),
+               url_for('home_ledger.parties') if can_browse else None, 'Parties') }}
+    {% if hn.top %}
+    {{ fd.note('lilac', 'Biggest balance', hn.top.party.name, fd.rs(hn.top.balance) ~ ' · ' ~ hn.top.party.kind_label,
+               url_for('home_ledger.party_ledger', party_id=hn.top.party.id) if can_browse else None, 'Ledger') }}
+    {% endif %}
+{% else %}
+    {{ fd.note('lilac', 'Parties', stats.party_count ~ ' part' ~ ('y' if stats.party_count == 1 else 'ies'), 'each party has its own ledger') }}
+    {{ fd.note('cream', 'View-only', 'Amounts hidden', 'balances are not shown for this account') }}
+{% endif %}
+{% endcall %}
 
 {% if current_user.can_view_sensitive() %}
 <div class="stats-grid gk-tiles-3">

@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% from "shared/macros.html" import row_actions with context %}
 {% from "sh_traders/macros.html" import sh_page_header %}
+{% from "sh_traders/_party_folders.html" import view_bar, party_folder, party_view_script %}
 {% block title %}Supplier Companies - SH Traders{% endblock %}
 {% block content %}
+{% set lb_args = {'bank': ledger_bank.id} if ledger_bank else {} %}
 {{ sh_page_header('Supplier Companies', 'Companies SH Traders purchases material from') }}
 
 {% if current_user.can_edit() %}
-<div class="card highlight-card sh-no-print">
+<div class="card highlight-card sh-add-card sh-no-print">
     <h2>Add Supplier</h2>
     <form method="POST" class="form-grid">
         <div class="form-group full-width">
@@ -20,14 +22,39 @@
 </div>
 {% endif %}
 
-<div class="card">
+{% set open_count = folders | selectattr('balance', 'gt', 0.5) | list | length %}
+{{ view_bar('suppliers', 'supplier', (companies|length ~ ' supplier' ~ ('' if companies|length == 1 else 's') ~ ' · ' ~ open_count ~ ' with a balance' ~ (' · ' ~ ledger_bank.name ~ ' only' if ledger_bank else ' · all banks'))) }}
+
+<div class="sh-folder-grid sh-view-pane sh-no-print" data-pane="folders">
+    {% for f in folders %}
+    {{ party_folder(f, 'supplier', url_for('sh_main.supplier_ledger_report', supplier_id=f.party.id, **lb_args), 'Purchased', 'Paid', 'paid', {'DR': 'Due', 'CR': 'Advance paid'}) }}
+    {% else %}
+    <p class="sh-view-none">No suppliers yet{% if current_user.can_edit() %} — add the first one above{% endif %}.</p>
+    {% endfor %}
+    {% if folders %}<p class="sh-view-none" data-party-none hidden>No supplier matches that name.</p>{% endif %}
+</div>
+
+<div class="card ledger-book sh-view-pane" data-pane="ledger">
     <h2>Saved Suppliers<span class="sh-count">{{ companies|length }}</span></h2>
     <table class="data-table sh-table">
-        <thead><tr><th>Company Name</th><th>Added On</th>{% if current_user.can_edit() %}<th class="sh-col-actions">Actions</th>{% endif %}</tr></thead>
-        <tbody>
-            {% for company in companies %}
+        <thead>
             <tr>
-                <td><strong>{{ company.name }}</strong></td>
+                <th>Company Name</th>
+                <th class="num">Purchased</th>
+                <th class="num">Paid</th>
+                <th class="num">Remaining</th>
+                <th>Added On</th>
+                {% if current_user.can_edit() %}<th class="sh-col-actions">Actions</th>{% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for f in folders %}
+            {% set company = f.party %}
+            <tr data-party-item data-name="{{ company.name|lower }}">
+                <td><a class="sh-index-name" href="{{ url_for('sh_main.supplier_ledger_report', supplier_id=company.id, **lb_args) }}"><strong>{{ company.name }}</strong></a></td>
+                <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(f.billed) }}</td>
+                <td class="num"><span class="sh-cur">₨</span>{{ "{:,.0f}".format(f.settled) }}</td>
+                <td class="num sh-bal">{% if f.active %}<span class="sh-cur">₨</span>{{ "{:,.0f}".format(f.balance) }}{% if f.balance_type %}<span class="sh-drcr sh-drcr-{{ f.balance_type|lower }}">{{ f.balance_type }}</span>{% endif %}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 <td class="nowrap muted">{{ company.created_at.strftime('%d-%m-%Y') }}</td>
                 {{ row_actions(
                     url_for('stock_edits.edit_sh_supplier', company_id=company.id),
@@ -35,9 +62,14 @@
                 ) }}
             </tr>
             {% else %}
-            <tr><td colspan="{{ 3 if current_user.can_edit() else 2 }}" class="empty">No suppliers yet</td></tr>
+            <tr><td colspan="{{ 6 if current_user.can_edit() else 5 }}" class="empty">No suppliers yet</td></tr>
             {% endfor %}
+            {% if folders %}<tr data-party-none hidden><td colspan="{{ 6 if current_user.can_edit() else 5 }}" class="empty">No supplier matches that name</td></tr>{% endif %}
         </tbody>
     </table>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{{ party_view_script() }}
 {% endblock %}

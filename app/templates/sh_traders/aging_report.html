@@ -52,9 +52,9 @@
 </div>
 
 {% if report %}
-<div class="card">
+<div class="card ledger-book">
     <div class="ledger-report-header">
-        <h2>Customer Name: {{ report.client.name }}</h2>
+        <div><span class="lb-kicker">Invoice aging</span><h2>Customer Name: {{ report.client.name }}</h2></div>
         <span class="chip chip-blue">As On {{ report.as_on.strftime('%d/%m/%Y') }}</span>
     </div>
     <p class="field-note sh-scope-note">{% if ledger_bank %}Only invoices and payments through <strong>{{ ledger_bank.name }}</strong>.{% else %}Combined across all bank accounts — payments received in any bank are applied to the oldest invoices first, whichever bank they went through.{% endif %}</p>

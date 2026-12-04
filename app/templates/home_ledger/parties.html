@@ -46,6 +46,19 @@
     <div class="gk-card-head">
         <h2>Saved Parties <span class="gk-count">{{ parties|length }}</span></h2>
     </div>
+    {%- if parties %}
+    <div class="rf-folders" aria-label="Parties at a glance">
+        {%- for item in parties %}
+        <a class="folder-card rf-folder rf-folder--{{ item.party.balance_kind }}" href="{{ url_for('home_ledger.party_ledger', party_id=item.party.id) }}">
+            <span class="folder-tab">{{ item.party.kind_label }}</span>
+            <span class="rf-folder-name">{{ item.party.name }}</span>
+            <span class="rf-folder-figure{% if item.balance > 0 %} {{ 'gk-neg' if item.party.balance_kind == 'to_pay' else 'gk-pos' }}{% endif %}"><span class="gk-cur">₨</span>{{ "{:,.2f}".format(item.balance) }}</span>
+            <span class="rf-folder-sub">{{ item.entry_count }} {{ 'entry' if item.entry_count == 1 else 'entries' }} · opening ₨ {{ "{:,.2f}".format(item.party.opening_amount) }}</span>
+            <span class="rf-folder-go">Open ledger ›</span>
+        </a>
+        {%- endfor %}
+    </div>
+    {%- endif %}
     <div class="table-scroll gk-table">
     <table class="data-table">
         <thead>

@@ -1,15 +1,61 @@
 {% extends "base.html" %}
 {% block title %}Choose Module - RN COLOUR{% endblock %}
 {% block content %}
-<div class="module-select-page">
+<style>
+/* Rose Folio: the module chooser is a desk of folders (one click still opens a module) */
+.folio-choose .module-select-header { margin-bottom: 2.2rem; }
+.folio-choose .module-select-logo { width: 104px; filter: drop-shadow(0 6px 10px rgba(90, 20, 35, 0.18)); }
+.folio-choose .module-select-header h1 { font-family: var(--serif); font-weight: 600; font-size: 2.3rem; letter-spacing: -0.02em; margin: 0.15rem 0 0.35rem; }
+.folio-choose .module-select-header p { font-family: var(--hand); font-size: 1.35rem; font-weight: 500; color: #8a2a3a; }
+.folio-choose .fc-kicker { font-size: 0.64rem; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(90, 30, 40, 0.55); }
+.folio-choose .module-cards { gap: 2.1rem 1.35rem; padding-top: 0.5rem; }
+.folio-choose .module-card {
+    --fold-1: #f9e2cf; --fold-2: #f0cfb7; --fold-ink: #6b3a1e;
+    margin-top: 14px;
+    border: 0;
+    border-radius: 4px 14px 14px 14px;
+    background: var(--grain), linear-gradient(180deg, var(--fold-1) 0%, var(--fold-2) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 0 0 1px rgba(150, 80, 50, 0.16), 0 14px 24px -16px rgba(90, 40, 20, 0.6);
+}
+.folio-choose .module-card:nth-child(even) { --fold-1: #f8dfe1; --fold-2: #efc7cc; --fold-ink: #7a2434; }
+.folio-choose .module-card:hover { transform: translateY(-4px) rotate(-0.4deg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 0 0 1px rgba(150, 80, 50, 0.2), 0 22px 30px -16px rgba(90, 40, 20, 0.6); }
+.folio-choose .module-card:focus-within { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 0 0 2px rgba(168, 38, 59, 0.45), 0 22px 30px -16px rgba(90, 40, 20, 0.6); }
+.folio-choose .module-card::before {            /* the sheet of paper peeking out of the folder */
+    content: ""; position: absolute; top: -8px; right: 16px; width: 44%; height: 8px;
+    border-radius: 3px 3px 0 0; pointer-events: none;
+    background: linear-gradient(180deg, #fffdfb, #f6eee9);
+    box-shadow: 0 -1px 0 rgba(120, 38, 50, 0.10), inset 0 1px 0 #fff;
+}
+.folio-choose .folder-tab {
+    color: var(--fold-ink);
+    background: var(--grain), var(--fold-1);
+    pointer-events: none;
+}
+.folio-choose .module-card h2 { font-family: var(--serif); font-weight: 600; font-size: 1.18rem; color: #3a1d22; letter-spacing: -0.01em; }
+.folio-choose .module-card p { color: #6b4a44; }
+.folio-choose .module-card-icon, .folio-choose .module-card-logo { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 rgba(90, 40, 20, 0.15), 0 8px 14px -8px rgba(90, 40, 20, 0.55); }
+.folio-choose .module-card-logo { background: #fffaf6; }
+@media (max-width: 860px) {
+    .folio-choose .module-select-header h1 { font-size: 1.75rem; }
+    .folio-choose .module-select-header p { font-size: 1.2rem; }
+}
+@media (max-width: 600px) {
+    .folio-choose .module-cards { gap: 1.55rem; }
+    .folio-choose .module-card { border-radius: 4px 14px 14px 14px; }
+    .folio-choose .module-card:hover { transform: none; }
+}
+</style>
+<div class="module-select-page folio-choose">
     <div class="module-select-header">
         <img src="{{ url_for('static', filename='images/rn-colour-logo-glass.png') }}" alt="RN COLOUR" class="module-select-logo">
-        <h1>Welcome, {{ current_user.username }}</h1>
+        <span class="fc-kicker">Welcome back</span>
+        <h1><span data-greeting>Good afternoon</span>, <em class="accent">{{ current_user.username }}</em></h1>
         <p>Choose which stock management system to open</p>
     </div>
     <div class="module-cards choose-module-grid">
         <form method="POST" class="module-card module-card-ink">
             <input type="hidden" name="module" value="ink">
+            <span class="folder-tab" aria-hidden="true">Ink</span>
             <div class="module-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/><path d="M17.5 12h.01"/></svg></div>
             <h2>Ink Stock</h2>
             <p>Color code, unit type (Can/Drum/Tin), received, used, live stock.</p>
@@ -17,6 +63,7 @@
         </form>
         <form method="POST" class="module-card module-card-materials">
             <input type="hidden" name="module" value="materials">
+            <span class="folder-tab" aria-hidden="true">Materials</span>
             <div class="module-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></div>
             <h2>Printing Materials</h2>
             <p>PET / METALIZE / LD categories with weight & micron tracking.</p>
@@ -24,6 +71,7 @@
         </form>
         <form method="POST" class="module-card module-card-glue">
             <input type="hidden" name="module" value="glue">
+            <span class="folder-tab" aria-hidden="true">Glue</span>
             <div class="module-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v4h-4z"/><path d="M9 6h6l1 3v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9z"/><path d="M8 13h8"/></svg></div>
             <h2>Glue Management</h2>
             <p>Item, company, quantity, weight per quantity, unit type.</p>
@@ -31,6 +79,7 @@
         </form>
         <form method="POST" class="module-card module-card-chemicals">
             <input type="hidden" name="module" value="chemicals">
+            <span class="folder-tab" aria-hidden="true">Chemicals</span>
             <div class="module-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/></svg></div>
             <h2>Chemicals Management</h2>
             <p>Item, company, quantity, weight per quantity, unit type.</p>
@@ -38,6 +87,7 @@
         </form>
         <form method="POST" class="module-card module-card-sh">
             <input type="hidden" name="module" value="sh_traders">
+            <span class="folder-tab" aria-hidden="true">SH Traders</span>
             <img
                 src="{{ url_for('static', filename='images/sh-traders-logo-glass.png') }}"
                 alt="Sami Hamas Traders"
@@ -49,6 +99,7 @@
         </form>
         <form method="POST" class="module-card module-card-home">
             <input type="hidden" name="module" value="home_ledger">
+            <span class="folder-tab" aria-hidden="true">Home</span>
             <div class="module-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></div>
             <h2>Home Ledger</h2>
             <p>Personal party payments — separate ledger per party with auto balance.</p>
@@ -56,6 +107,7 @@
         </form>
         <form method="POST" class="module-card module-card-bank">
             <input type="hidden" name="module" value="bank_ledger">
+            <span class="folder-tab" aria-hidden="true">Bank</span>
             <div class="module-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5"/><path d="M4 9h16"/><path d="M6 9v9M10 9v9M14 9v9M18 9v9"/><path d="M3 21h18"/></svg></div>
             <h2>Bank Ledger</h2>
             <p>Add bank accounts — each bank gets its own ledger with deposits & withdrawals.</p>
@@ -63,6 +115,7 @@
         </form>
         <form method="POST" class="module-card module-card-jobs">
             <input type="hidden" name="module" value="jobs">
+            <span class="folder-tab" aria-hidden="true">Jobs</span>
             <div class="module-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6M9 18h3"/></svg></div>
             <h2>Job Planning</h2>
             <p>Plan print jobs — pick materials &amp; inks, check stock, track pending jobs.</p>

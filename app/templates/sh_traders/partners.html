@@ -2,13 +2,14 @@
 {% from "shared/macros.html" import row_actions with context %}
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
+{% from "sh_traders/_party_folders.html" import view_bar, party_view_script %}
 {% block title %}Partners - SH Traders{% endblock %}
 {% block content %}
 {{ sh_page_header('Partners', 'Co-investors on stock purchases — each partner has their own ledger') }}
 {{ sh_bank_selector(banks, current_bank) }}
 
 {% if current_user.can_edit() %}
-<div class="card highlight-card sh-no-print">
+<div class="card highlight-card sh-add-card sh-no-print">
     <h2>Add Partner</h2>
     <p class="field-note">A new partner name opens a ledger automatically. Link partners when recording partnership purchases.</p>
     <form method="POST" class="form-grid">
@@ -23,7 +24,7 @@
     </form>
 </div>
 
-<div class="card sh-no-print">
+<div class="card sh-form-card sh-no-print">
     <h2>Record Partner Payment</h2>
     <form method="POST" class="form-grid">
         <input type="hidden" name="action" value="partner_payment">
@@ -59,7 +60,34 @@
 </div>
 {% endif %}
 
-<div class="card">
+{% set open_count = partners | selectattr('ledger_balance', 'ne', 0) | list | length %}
+{{ view_bar('partners', 'partner', (partners|length ~ ' partner' ~ ('' if partners|length == 1 else 's') ~ ' · ' ~ open_count ~ ' with a ledger balance')) }}
+
+<div class="sh-folder-grid sh-view-pane sh-no-print" data-pane="folders">
+    {% for item in partners %}
+    {% set bal = item.ledger_balance or 0 %}
+    <div class="folder-card sh-folder sh-folder--partner is-static" data-party-item data-name="{{ item.partner.name|lower }}">
+        <span class="folder-tab">Partner</span>
+        <div class="sh-folder-head">
+            <h3 class="sh-folder-name">{{ item.partner.name }}</h3>
+            <span class="sh-folder-meta">Partner since {{ item.partner.created_at.strftime('%d %b %Y') }}</span>
+        </div>
+        <div class="sh-folder-sheet">
+            <span class="sh-folder-label">Ledger balance</span>
+            <span class="sh-folder-balance{% if bal > 0 %} is-pos{% elif bal < 0 %} is-neg{% endif %}"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(bal) }}</span>
+            <div class="sh-folder-split">
+                <span><small>Purchase shares</small><strong>{{ item.purchase_count }}</strong></span>
+                <span><small>Standing</small><strong>{{ 'Credit balance' if bal > 0 else ('Debit balance' if bal < 0 else 'Even') }}</strong></span>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <p class="sh-view-none">No partners yet{% if current_user.can_edit() %} — add the first one above{% endif %}.</p>
+    {% endfor %}
+    {% if partners %}<p class="sh-view-none" data-party-none hidden>No partner matches that name.</p>{% endif %}
+</div>
+
+<div class="card ledger-book sh-view-pane" data-pane="ledger">
     <h2>Saved Partners<span class="sh-count">{{ partners|length }}</span></h2>
     <table class="data-table sh-table">
         <thead>
@@ -73,7 +101,7 @@
         </thead>
         <tbody>
             {% for item in partners %}
-            <tr>
+            <tr data-party-item data-name="{{ item.partner.name|lower }}">
                 <td><strong>{{ item.partner.name }}</strong></td>
                 <td class="num">{{ item.purchase_count }}</td>
                 <td class="num sh-bal {% if item.ledger_balance > 0 %}text-success{% elif item.ledger_balance < 0 %}text-danger{% endif %}">
@@ -90,12 +118,14 @@
             {% else %}
             <tr><td colspan="{{ 5 if current_user.can_edit() else 4 }}" class="empty">No partners yet</td></tr>
             {% endfor %}
+            {% if partners %}<tr data-party-none hidden><td colspan="{{ 5 if current_user.can_edit() else 4 }}" class="empty">No partner matches that name</td></tr>{% endif %}
         </tbody>
     </table>
 </div>
 {% endblock %}
 
 {% block scripts %}
+{{ party_view_script() }}
 <script>
 var entryDate = document.getElementById('entry_date');
 if (entryDate) entryDate.valueAsDate = new Date();

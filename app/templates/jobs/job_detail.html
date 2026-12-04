@@ -4,9 +4,10 @@
 {% block content %}
 {% include "materials/_glass_kit.html" %}
 {% include "jobs/_glass_jobs.html" %}
+{% include "jobs/_folio_jobs.html" %}
 <div class="page-header">
     <div>
-        <h1>{{ job.job_number }} · {{ job.job_name }}</h1>
+        <h1>{{ job.job_number }} · <em>{{ job.job_name }}</em></h1>
         <p class="page-subtitle">{{ jm.status_badge(job) }} &nbsp;Job date {{ job.job_date.strftime('%d-%m-%Y') }}{% if job.customer_name %} · {{ job.customer_name }}{% endif %}{% if job.production_label %} · To produce <strong>{{ job.production_label }}</strong>{% endif %}</p>
     </div>
     <div class="header-actions">
@@ -52,7 +53,8 @@
 {% endif %}
 {{ jm.now_available_box(check) }}
 
-<div class="card">
+<div class="folder-card fj-folder">
+    <span class="folder-tab">Job card · {{ job.job_number }}</span>
     <h2>Job Details</h2>
     <dl class="job-details">
         <div class="job-details-produce"><dt>Total to Produce</dt><dd>{{ job.production_label or '—' }}</dd></div>
@@ -66,9 +68,11 @@
     </dl>
 </div>
 
-<div class="card">
-    <div class="card-header-row">
-        <h2>Materials</h2>
+<div class="legal-pad fj-pad">
+    <div class="legal-pad-head">RN COLOUR · {{ job.job_number }} · MATERIALS</div>
+    <div class="legal-pad-body">
+    <div class="fj-ruled fj-row fj-pad-title fj-line">
+        <h2 class="hand-heading">Materials</h2>
         {% if check.materials_ok %}<span class="badge badge-green">All in stock</span>{% else %}<span class="badge badge-red">Needs attention</span>{% endif %}
     </div>
     <div class="table-scroll">
@@ -100,6 +104,8 @@
                 {% endfor %}
             </tbody>
         </table>
+    </div>
+    <div class="fj-ruled fj-pad-filler"></div>
     </div>
 </div>
 

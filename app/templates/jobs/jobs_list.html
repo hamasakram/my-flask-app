@@ -4,9 +4,10 @@
 {% block content %}
 {% include "materials/_glass_kit.html" %}
 {% include "jobs/_glass_jobs.html" %}
+{% include "jobs/_folio_jobs.html" %}
 <div class="page-header">
     <div>
-        <h1>New Jobs Added</h1>
+        <h1>New Jobs <em>Added</em></h1>
         <p class="page-subtitle">Every job entered for printing, newest first, with how much to produce and a live material stock check for open jobs.</p>
     </div>
     <div class="header-actions">
@@ -17,7 +18,7 @@
     </div>
 </div>
 
-<div class="card">
+<div class="card fj-filter-card">
     <form method="GET" action="{{ url_for('jobs.jobs_list') }}" class="filter-bar job-filter-bar">
         <div class="form-group">
             <label for="status">Status</label>
@@ -50,6 +51,15 @@
         {%- if search %} · matching “{{ search }}”{% endif %}
     </p>
 
+</div>
+
+<div class="legal-pad fj-pad">
+    <div class="legal-pad-head">RN COLOUR · JOB PAD · NO. 12</div>
+    <div class="legal-pad-body">
+    <div class="fj-ruled fj-row fj-pad-title fj-line">
+        <h2 class="hand-heading">{% if status == 'open' %}Open jobs{% elif status %}{{ status_labels.get(status, status) }} jobs{% else %}All jobs{% endif %}</h2>
+        <span class="fj-pad-meta"><strong>{{ rows|length }}</strong> job{{ '' if rows|length == 1 else 's' }} · newest first</span>
+    </div>
     <div class="table-scroll">
         <table class="data-table gl-stack">
             <thead>
@@ -67,7 +77,7 @@
                 {% set job = row.job %}
                 <tr{% if job.is_open and not row.ready %} class="job-row-short"{% endif %}>
                     <td data-label="Job No · Date" class="job-nowrap"><a href="{{ url_for('jobs.job_detail', job_id=job.id) }}" class="job-link gjob-no">{{ job.job_number }}</a><span class="gl-sub">{{ job.job_date.strftime('%d-%m-%Y') }}</span></td>
-                    <td class="gl-title gl-wrap gjob-name-cell"><strong>{{ job.job_name }}</strong><span class="gl-sub">{% if job.customer_name %}{{ job.customer_name }}{% else %}No customer / party{% endif %}</span></td>
+                    <td class="gl-title gl-wrap gjob-name-cell"><a href="{{ url_for('jobs.job_detail', job_id=job.id) }}" class="fj-hand">{{ job.job_name }}</a><span class="gl-sub">{% if job.customer_name %}{{ job.customer_name }}{% else %}No customer / party{% endif %}</span></td>
                     <td data-label="To Produce" class="job-produce-cell">{{ jm.produce(job) }}</td>
                     <td data-label="Materials" class="job-cell-lines gl-full">
                         {% for m in row.materials %}
@@ -95,12 +105,14 @@
             </tbody>
         </table>
     </div>
-    <p class="field-note job-legend">
+    <p class="fj-ruled fj-row field-note job-legend" style="margin:0">
         <span class="job-dot job-dot-ok"></span> In stock
         <span class="job-dot job-dot-short"></span> Short
         <span class="job-dot job-dot-out"></span> Not in stock
         · <strong class="job-mini-new">Now available</strong> arrived in In Hall / Machine Hall after the job was saved
         · Stock is checked for open jobs only.
     </p>
+    <div class="fj-ruled fj-pad-filler"></div>
+    </div>
 </div>
 {% endblock %}

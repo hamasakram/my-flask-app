@@ -4,6 +4,7 @@
 {% block content %}
 {% include "materials/_glass_kit.html" %}
 {% include "jobs/_glass_jobs.html" %}
+{% include "jobs/_folio_jobs.html" %}
 <style>
     .purchase-stat-out .stat-value { color: var(--tint-red-text, #b91c1c); }
     .purchase-stat-short .stat-value { color: var(--tint-amber-text, #b45309); }
@@ -71,7 +72,7 @@
 
 <div class="page-header">
     <div>
-        <h1>Materials to Purchase</h1>
+        <h1>Materials to <em>Purchase</em></h1>
         <p class="page-subtitle">Combines every pending and in-printing job and checks each material against In Hall + Machine Hall stock. Materials with 0 kg (or typed on a job and never stocked) are not in stock and must be purchased; short materials need the difference bought.</p>
     </div>
     <div class="header-actions">
@@ -103,10 +104,13 @@
     </div>
 </div>
 
-<div class="card">
+<div class="legal-pad fj-pad">
+    <div class="legal-pad-head">RN COLOUR · PURCHASE PAD · NO. 12</div>
+    <div class="legal-pad-body">
     {% if purchase['items'] %}
-    <div class="card-header-row">
-        <h2>Purchase List<span class="gl-count">{{ purchase['items']|length }}</span></h2>
+    <div class="fj-ruled fj-row fj-pad-title fj-line">
+        <h2 class="hand-heading">Shopping list</h2>
+        <span class="fj-pad-meta"><strong>{{ purchase['items']|length }}</strong> material{{ '' if purchase['items']|length == 1 else 's' }} to buy for {{ purchase.open_job_count }} open job{{ '' if purchase.open_job_count == 1 else 's' }}</span>
     </div>
     <div class="table-scroll">
         <table class="data-table compact purchase-table gl-stack">
@@ -124,7 +128,7 @@
                 {% for item in purchase['items'] %}
                 <tr class="purchase-row-{{ item.reason }}">
                     <td class="gl-title">
-                        <span class="purchase-material">{{ item.name }}</span>
+                        <span class="purchase-material"><span class="fj-check" aria-hidden="true"></span>{{ item.name }}</span>
                         {% set details = item.label.split(' · ') | reject('equalto', item.name) | list %}
                         {% if details %}<span class="purchase-material-sub">{{ details | join(' · ') }}</span>{% endif %}
                         {% if not item.in_hall_list %}<span class="purchase-unlisted">not in hall stock list</span>{% endif %}
@@ -145,7 +149,7 @@
                     <td data-label="Available" class="purchase-num">
                         <strong>{{ jm.kg(item.available_kg) }} kg</strong>
                         {% if item.in_hall_list %}
-                        <span class="purchase-breakdown">In Hall {{ jm.kg(item.in_hall_kg) }} · Machine {{ jm.kg(item.machine_kg) }}</span>
+                        <span class="purchase-breakdown"><span class="fj-nw">In Hall {{ jm.kg(item.in_hall_kg) }}</span> · <span class="fj-nw">Machine {{ jm.kg(item.machine_kg) }}</span></span>
                         {% else %}
                         <span class="purchase-breakdown">Not stocked</span>
                         {% endif %}
@@ -184,9 +188,12 @@
             </tbody>
         </table>
     </div>
-    <p class="purchase-legend">To Buy = combined Required KG of all open jobs − Available (In Hall + Machine Hall). Add the Required KG on a job to include it in the total.</p>
+    <p class="fj-ruled fj-row purchase-legend">To Buy = combined Required KG of all open jobs − Available (In Hall + Machine Hall). Add the Required KG on a job to include it in the total.</p>
     {% else %}
-    <div class="purchase-empty" role="status">
+    <div class="fj-ruled fj-row fj-pad-title fj-line">
+        <h2 class="hand-heading">Shopping list</h2>
+    </div>
+    <div class="fj-ruled purchase-empty" role="status">
         <span class="purchase-empty-icon">&#10003;</span>
         <div>
             <strong>Nothing to purchase — every open job's materials are in stock.</strong>
@@ -194,5 +201,7 @@
         </div>
     </div>
     {% endif %}
+    <div class="fj-ruled fj-pad-filler"></div>
+    </div>
 </div>
 {% endblock %}

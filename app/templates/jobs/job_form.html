@@ -16,9 +16,10 @@
 {%- endmacro %}
 
 {% block content %}
+{% include "jobs/_folio_jobs.html" %}
 <div class="page-header">
     <div>
-        <h1>{{ page_title }}</h1>
+        <h1>{% if job %}Edit <em>{{ job.job_number }}</em>{% else %}Add <em>New Job</em>{% endif %}</h1>
         <p class="page-subtitle">
             {% if job %}{{ job.job_name }} · {{ jm.status_badge(job) }}{% else %}Enter the job, how much to produce, and pick its materials from In Hall / Machine Hall stock. Stock is checked live as you choose.{% endif %}
         </p>
@@ -56,8 +57,8 @@
         </div>
     </div>
 
-    <div class="card highlight-card">
-        <h2>Job Details</h2>
+    <div class="card highlight-card fj-sheet">
+        <h2><span class="fj-step">1</span>Job Details</h2>
         <div class="form-grid job-details-grid">
             <div class="form-group">
                 <label for="job_date">Job Date <span class="job-required">*</span></label>
@@ -86,9 +87,9 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card fj-sheet">
         <div class="card-header-row">
-            <h2>Materials</h2>
+            <h2><span class="fj-step">2</span>Materials</h2>
             <span class="field-note">Material 1 and 2 are required, Material 3 is optional. Materials and stock come from In Hall + Machine Hall.</span>
         </div>
         {% for slot in material_slots %}
@@ -143,17 +144,17 @@
         {% endfor %}
     </div>
 
-    <div class="card">
-        <h2>Notes</h2>
+    <div class="card fj-sheet">
+        <h2><span class="fj-step">3</span>Notes</h2>
         <div class="form-grid">
             <div class="form-group full-width">
                 <label for="notes">Notes <span class="field-note">(optional — printing instructions, colours, proof details)</span></label>
-                <textarea id="notes" name="notes" rows="3">{{ values.notes }}</textarea>
+                <textarea id="notes" name="notes" rows="3" class="fj-ruled-field">{{ values.notes }}</textarea>
             </div>
         </div>
     </div>
 
-    <div class="card job-submit-bar">
+    <div class="card job-submit-bar fj-submit">
         <div class="job-live-summary" id="job-live-summary"></div>
         <div class="job-save-status job-hidden" id="job-save-status" role="alert"></div>
         <div class="header-actions">

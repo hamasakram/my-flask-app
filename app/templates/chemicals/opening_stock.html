@@ -114,6 +114,6 @@ companySelect?.addEventListener('change', async function() {
     });
     itemSelect.disabled = false;
 });
-document.getElementById('as_of_date').valueAsDate = new Date();
+(function () { var d = document.getElementById('as_of_date'); if (d) d.valueAsDate = new Date(); })();
 </script>
 {% endblock %}

@@ -1,21 +1,55 @@
 {% extends "base.html" %}
 {% from "shared/macros.html" import bank_name %}
 {% block title %}Bank Ledger Dashboard{% endblock %}
+{% import "shared/_folio_dash.html" as fd with context %}
 {% block content %}
 {% include "shared/_glass_kit.html" %}
-<div class="page-header gk-head">
-    <div>
-        <span class="gk-eyebrow gk-bank">Bank Ledger</span>
-        <h1>Bank Ledger</h1>
-        <p class="page-subtitle">Separate ledger for each bank account — balance updates automatically</p>
-    </div>
+{{ fd.styles() }}
+{% set can_browse = not current_user.is_dashboard_only() %}
+{% call fd.head('Bank Ledger', 'Separate ledger for each bank account — balance updates automatically', 'bank', 'gk-head') %}
     {% if current_user.can_edit() %}
     <div class="header-actions">
         <a href="{{ url_for('bank_ledger.rokar') }}" class="btn btn-primary">Daily Rokar Roznamcha</a>
         <a href="{{ url_for('bank_ledger.banks') }}" class="btn btn-secondary">+ Add Bank Account</a>
     </div>
     {% endif %}
-</div>
+{% endcall %}
+
+{# ---- notes: total, biggest balance, transfers, below zero (amounts only for users who may see them) ---- #}
+{% call fd.board('Bank Ledger notes') %}
+{% if current_user.can_view_sensitive() %}
+    {% set bn = namespace(top=None, below=[]) %}
+    {% for item in stats.banks %}
+        {% if bn.top is none or item.balance > bn.top.balance %}{% set bn.top = item %}{% endif %}
+        {% if item.balance < 0 %}{% set bn.below = bn.below + [item.bank.bank_name] %}{% endif %}
+    {% endfor %}
+    {{ fd.note('mint', 'All banks', fd.rs(stats.total_balance),
+               'across ' ~ stats.bank_count ~ ' account' ~ ('' if stats.bank_count == 1 else 's'),
+               None, 'Open', 'bad' if stats.total_balance < 0 else '') }}
+    {% if bn.top %}
+    {{ fd.note('cream', 'Biggest balance', bn.top.bank.bank_name,
+               fd.rs(bn.top.balance) ~ ((' · ' ~ bn.top.bank.account_title) if bn.top.bank.account_title else ''),
+               url_for('bank_ledger.bank_ledger', bank_id=bn.top.bank.id) if can_browse else None, 'Ledger') }}
+    {% endif %}
+    {% if stats.recent_transfers %}
+        {% set t = stats.recent_transfers[0] %}
+        {{ fd.note('lilac', 'Transfers · last ' ~ t.transfer_date.strftime('%d %b'),
+                   stats.transfer_count ~ ' transfer' ~ ('' if stats.transfer_count == 1 else 's'),
+                   fd.rs(t.amount) ~ ' · ' ~ t.from_bank.bank_name ~ ' → ' ~ t.to_bank.bank_name,
+                   url_for('bank_ledger.transfers') if can_browse else None, 'Transfers') }}
+    {% else %}
+        {{ fd.note('lilac', 'Transfers', 'No transfers yet', 'cross-bank transfers show here') }}
+    {% endif %}
+    {% if bn.below %}
+    {{ fd.note('rose', 'Below zero', bn.below|length ~ ' account' ~ ('' if bn.below|length == 1 else 's'), bn.below|join(', '), None, 'Open', 'bad') }}
+    {% elif stats.banks %}
+    {{ fd.note('rose', 'Below zero', 'All in credit', 'no account is below zero', None, 'Open', 'good') }}
+    {% endif %}
+{% else %}
+    {{ fd.note('cream', 'Bank accounts', stats.bank_count ~ ' account' ~ ('' if stats.bank_count == 1 else 's'), 'each bank has its own ledger') }}
+    {{ fd.note('lilac', 'View-only', 'Amounts hidden', 'balances are not shown for this account') }}
+{% endif %}
+{% endcall %}
 
 {% if current_user.can_view_sensitive() %}
 <div class="stats-grid gk-tiles-3">

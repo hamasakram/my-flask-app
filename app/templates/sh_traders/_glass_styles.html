@@ -271,8 +271,265 @@ input#loss_display { background-color: var(--tint-red); border-color: var(--tint
 .sh-edit-card .form-actions { padding-top: 0.35rem; }
 .sh-current-file { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 
+/* ==========================================================================
+   Rose Folio — SH Traders pages as a bound account book
+   (folio.css tokens: --serif, --paper*, --deboss, --grain, --leather-*, --rose-italic)
+   ========================================================================== */
+
+/* ---------- Party lists: "Folders | Ledger" switch ---------- */
+.sh-view-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; margin: 0.15rem 0 0.4rem; }
+.sh-view-seg { display: inline-flex; gap: 3px; padding: 3px; border-radius: 12px; background: #f4ebe7; box-shadow: var(--deboss); }
+.sh-view-btn {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    min-height: 2.2rem; padding: 0.35rem 0.95rem;
+    border: 0; border-radius: 9px; background: transparent; cursor: pointer;
+    font: 650 0.86rem/1 var(--font); color: var(--ink-soft);
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.sh-view-btn svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sh-view-btn:hover { color: var(--ink); }
+.sh-view-btn.is-on {
+    color: var(--ink);
+    background: linear-gradient(180deg, #fff, #f6eeea);
+    box-shadow: inset 0 1px 0 #fff, 0 0 0 1px var(--paper-edge), 0 2px 5px -2px rgba(70, 20, 30, 0.3);
+}
+.sh-view-btn.is-on svg { color: var(--rose-italic); }
+.sh-view-btn:focus-visible { outline: 2px solid var(--rose-italic); outline-offset: 2px; }
+.sh-view-search { position: relative; flex: 0 1 18rem; min-width: 12rem; margin: 0; }
+.sh-view-search svg { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); width: 1rem; height: 1rem; fill: none; stroke: var(--ink-soft); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.sh-view-search input { width: 100%; min-height: 2.4rem; padding-left: 2.35rem; border-radius: 999px; }
+.sh-view-sum { margin-left: auto; font-size: 0.8rem; color: var(--ink-soft); }
+.sh-view-sum strong { color: var(--ink); font-weight: 700; }
+.sh-view-pane[hidden], [data-party-item][hidden], [data-party-none][hidden] { display: none !important; }
+.sh-view-none { grid-column: 1 / -1; margin: 0; padding: 1rem 0; color: var(--ink-soft); font-style: italic; }
+
+/* ---------- Manila folders (one per party) ---------- */
+.sh-folder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+    gap: 2rem 1.15rem;
+    margin: 1.35rem 0 1.6rem;
+}
+.folder-card.sh-folder {
+    display: flex; flex-direction: column; gap: 0.75rem;
+    min-width: 0; margin-top: 0;
+    padding: 1.15rem 1.05rem 1rem;
+}
+.folder-card.sh-folder:focus-visible { outline: 2px solid var(--rose-italic); outline-offset: 3px; }
+.sh-folder--client {
+    background: var(--grain), linear-gradient(180deg, #f8dedb 0%, #efc8c4 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 0 1px rgba(160, 60, 70, 0.2), 0 12px 22px -14px rgba(100, 25, 35, 0.55);
+}
+.sh-folder--client:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 0 1px rgba(160, 60, 70, 0.24), 0 18px 28px -14px rgba(100, 25, 35, 0.6); }
+.sh-folder--client .folder-tab {
+    color: #7a2433; background: linear-gradient(180deg, #f8dedb, #f5d5d1);
+    box-shadow: 0 -1px 0 rgba(160, 60, 70, 0.2), -1px 0 0 rgba(160, 60, 70, 0.14), 1px 0 0 rgba(160, 60, 70, 0.14);
+}
+.sh-folder--partner {
+    background: var(--grain), linear-gradient(180deg, #f7ecd3 0%, #ecdbb6 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 0 1px rgba(140, 100, 40, 0.2), 0 12px 22px -14px rgba(90, 60, 20, 0.5);
+}
+.sh-folder--partner .folder-tab {
+    color: #6b4b17; background: linear-gradient(180deg, #f7ecd3, #f3e5c6);
+    box-shadow: 0 -1px 0 rgba(140, 100, 40, 0.2), -1px 0 0 rgba(140, 100, 40, 0.12), 1px 0 0 rgba(140, 100, 40, 0.12);
+}
+.folder-card.sh-folder.is-static { cursor: default; }
+.folder-card.sh-folder.is-static:hover { transform: none; }
+.sh-folder-head { display: flex; flex-direction: column; gap: 0.18rem; min-width: 0; }
+.sh-folder-name {
+    margin: 0;
+    font-family: var(--serif); font-weight: 600; font-size: 1.2rem; line-height: 1.15;
+    color: #3b1a12; overflow-wrap: anywhere;
+}
+.sh-folder--client .sh-folder-name { color: #4a1520; }
+.sh-folder-meta { font-size: 0.75rem; color: rgba(80, 40, 25, 0.75); font-variant-numeric: tabular-nums; }
+.sh-folder-sheet {                     /* the account sheet tucked in the folder */
+    position: relative;
+    display: flex; flex-direction: column; gap: 0.5rem;
+    padding: 0.75rem 0.85rem 0.7rem;
+    border-radius: 8px 8px 6px 6px;
+    background: var(--grain), linear-gradient(180deg, #fffdf9 0%, #fbf4ee 100%);
+    box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(150, 80, 50, 0.14), 0 3px 6px -4px rgba(90, 40, 20, 0.45);
+}
+.sh-folder-label { font-size: 0.63rem; font-weight: 800; letter-spacing: 0.13em; text-transform: uppercase; color: var(--ink-soft); }
+.sh-folder-balance {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.1rem 0.3rem;
+    font-family: var(--serif); font-weight: 600; font-size: 1.6rem; line-height: 1.1;
+    color: var(--ink); font-variant-numeric: tabular-nums lining-nums;
+}
+.sh-folder-balance .sh-cur { font-family: var(--font); font-size: 0.5em; }
+.sh-folder-balance .sh-drcr { font-family: var(--font); align-self: center; }
+.sh-folder-balance.is-pos { color: var(--tint-green-text, #17723f); }
+.sh-folder-balance.is-neg { color: var(--tint-red-text, #9f1d21); }
+.sh-folder-empty { font-size: 0.88rem; color: var(--ink-soft); font-style: italic; }
+.sh-folder-split {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.75rem;
+    padding-top: 0.5rem; border-top: 1px dashed rgba(120, 38, 50, 0.2);
+}
+.sh-folder-split > span { display: flex; flex-direction: column; min-width: 0; }
+.sh-folder-split small { font-size: 0.63rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+.sh-folder-split strong { font-size: 0.92rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-folder-split .sh-cur { font-size: 0.78em; }
+.sh-folder-bar { height: 6px; border-radius: 999px; background: #efe4df; box-shadow: inset 0 1px 2px rgba(70, 20, 30, 0.18); overflow: hidden; }
+.sh-folder-bar > i { display: block; height: 100%; width: var(--pct, 0%); border-radius: inherit; background: linear-gradient(90deg, #d0545c, #a91c22); }
+.sh-folder-bar.is-full > i { background: linear-gradient(90deg, #3aa56c, #1f7a4a); }
+.sh-folder-foot { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.76rem; color: var(--ink-soft); }
+.sh-folder-open { font-weight: 700; color: var(--rose-italic); white-space: nowrap; }
+a.sh-folder:hover .sh-folder-open { text-decoration: underline; text-underline-offset: 2px; }
+.sh-folder-stamp {                     /* rubber stamp on a settled account */
+    position: absolute; top: 0.6rem; right: 0.65rem;
+    padding: 0.14rem 0.5rem 0.1rem;
+    border: 2px solid rgba(31, 122, 74, 0.72); border-radius: 5px;
+    transform: rotate(-7deg);
+    font: 700 0.66rem/1.2 var(--serif); letter-spacing: 0.16em; text-transform: uppercase;
+    color: rgba(31, 122, 74, 0.88);
+    box-shadow: inset 0 0 0 1px rgba(31, 122, 74, 0.22);
+    pointer-events: none;
+}
+
+/* ---------- Ledger book: a page of a bound account book ---------- */
+.card.ledger-book {
+    --lb-rule: rgba(64, 104, 160, 0.17);
+    --lb-red: rgba(186, 38, 56, 0.42);
+    --lb-col: rgba(186, 38, 56, 0.13);
+    padding-left: 2.45rem;
+    border-radius: 6px 16px 16px 6px;
+    background:
+        var(--grain),
+        linear-gradient(90deg, rgba(90, 25, 35, 0.09) 0, rgba(90, 25, 35, 0) 12px),
+        linear-gradient(180deg, #fffdf8 0%, #fcf5ec 100%) !important;
+    box-shadow: inset 4px 0 0 rgba(107, 30, 43, 0.8), var(--paper-shadow);
+}
+.card.ledger-book::before {              /* red double margin rule */
+    content: ""; position: absolute; top: 0; bottom: 0; left: 1.3rem; width: 3px;
+    border-left: 1px solid var(--lb-red); border-right: 1px solid var(--lb-red);
+    pointer-events: none;
+}
+.ledger-book > h2, .ledger-book .card-header-row h2,
+.ledger-book .report-party-header h2, .ledger-book .ledger-report-header h2 {
+    font-family: var(--serif); font-weight: 600; font-size: 1.3rem; letter-spacing: 0; color: var(--ink);
+}
+.lb-kicker { display: block; margin-bottom: 0.15rem; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--rose-italic); }
+.ledger-book .report-party-header,
+.ledger-book .ledger-report-header { border-bottom: 1px solid var(--lb-red); }
+.ledger-book .report-party-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.6rem 1rem; margin-bottom: 0.35rem; }
+.ledger-book .report-party-header h2 { margin: 0; }
+.ledger-book .ledger-report-header > .chip { padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8rem; }
+.ledger-book .ledger-report-header > .chip strong { font-family: var(--serif); font-size: 1.05rem; font-weight: 600; margin-left: 0.2rem; }
+
+.ledger-book .data-table th {
+    background: var(--grain), #fdf7ef !important;
+    color: var(--leather-2) !important;
+    border-bottom: 3px double var(--lb-red) !important;
+    letter-spacing: 0.09em;
+}
+.ledger-book .data-table thead tr:first-child th { border-radius: 0 !important; }
+.ledger-book .data-table td { border-bottom: 1px solid var(--lb-rule) !important; }
+.ledger-book .data-table tbody tr:nth-child(even) { background: transparent; }
+.ledger-book .data-table tbody tr:hover td { background: rgba(255, 233, 190, 0.32) !important; }
+.ledger-book .data-table th.num, .ledger-book .data-table td.num { border-left: 1px solid var(--lb-col); }
+.ledger-book .data-table tfoot td, .ledger-book .data-table tfoot th,
+.ledger-book .data-table tfoot tr.ledger-totals-row td {
+    background: transparent !important;
+    border-top: 1px solid rgba(42, 21, 25, 0.5) !important;
+    border-bottom: 3px double rgba(42, 21, 25, 0.55) !important;
+    font-family: var(--serif); font-size: 1rem; font-weight: 600; color: var(--ink);
+    padding-top: 0.75rem; padding-bottom: 0.7rem;
+}
+.ledger-book .data-table tfoot strong { font-weight: 600; }
+.ledger-book .data-table tfoot .sh-cur { font-family: var(--font); }
+.ledger-book .ledger-report-table tbody tr.ledger-opening-row td,
+.ledger-book .sh-table tbody tr.row-opening td { background: rgba(64, 104, 160, 0.06); font-style: italic; }
+.ledger-book .sh-table tbody tr.row-opening td:first-child,
+.ledger-book .ledger-report-table tbody tr.ledger-opening-row td:first-child { box-shadow: none; }
+.ledger-book .supplier-payment-row td { background: rgba(31, 122, 74, 0.05); }
+.ledger-book .supplier-payment-row td:first-child { box-shadow: none; }
+.ledger-book .sh-table td.sh-bal { font-variant-numeric: tabular-nums; }
+.ledger-book .empty, .ledger-book .empty-state { font-style: italic; }
+.ledger-book .sh-index-name { color: var(--ink); text-decoration: none; border-bottom: 1px dotted rgba(168, 38, 59, 0.45); }
+.ledger-book .sh-index-name:hover { color: var(--rose-italic); border-bottom-style: solid; }
+.report-party-block { scroll-margin-top: 5.5rem; }
+
+/* aging: total carried down, buckets as paper tabs */
+.ledger-book .sh-aging-total {
+    margin: 0.4rem 0 1.1rem; padding: 0.75rem 0.55rem; border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    border-top: 1px solid rgba(42, 21, 25, 0.5); border-bottom: 3px double rgba(42, 21, 25, 0.55);
+}
+.ledger-book .sh-aging-total span { color: var(--leather-2); }
+.ledger-book .sh-aging-total strong { font-family: var(--serif); font-weight: 600; font-size: 1.45rem; }
+.ledger-book .sh-aging-bucket {
+    border: 0; border-radius: 4px 10px 10px 10px;
+    background: var(--grain), linear-gradient(180deg, #fffdf9, #f8efe8);
+    box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.13), 0 4px 10px -7px rgba(70, 20, 30, 0.45);
+}
+.ledger-book .sh-aging-bucket strong { font-family: var(--serif); font-weight: 600; font-size: 1.15rem; }
+.ledger-book .sh-aging-bucket.is-due { background: var(--grain), linear-gradient(180deg, #fff6e3, #fbe8c8); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(180, 120, 30, 0.28), 0 4px 10px -7px rgba(90, 60, 20, 0.5); }
+
+/* ---------- Paper forms (add / generate / edit cards) ---------- */
+.card.highlight-card.sh-no-print, .card.sh-edit-card, .card.sh-form-card {
+    padding-top: 1.6rem;
+    background: var(--grain), linear-gradient(180deg, #fffdfb 0%, #faf2ee 100%) !important;
+    box-shadow: var(--paper-shadow);
+}
+.card.highlight-card.sh-no-print::before, .card.sh-edit-card::before, .card.sh-form-card::before {   /* perforated top edge */
+    content: ""; position: absolute; top: 0.6rem; left: 1.35rem; right: 1.35rem; height: 4px;
+    background: radial-gradient(circle at 2px 2px, rgba(120, 38, 50, 0.2) 1.3px, transparent 1.75px) 0 0 / 11px 4px repeat-x;
+    pointer-events: none;
+}
+.card.highlight-card.sh-no-print > h2, .card.sh-form-card > h2 {
+    padding-bottom: 0.6rem; margin-bottom: 0.95rem;
+    border-bottom: 1px solid rgba(168, 38, 59, 0.26);
+    font-size: 1.2rem;
+}
+.card.highlight-card.sh-no-print > h2 + p.field-note, .card.sh-form-card > h2 + p.field-note { margin: -0.35rem 0 1rem; }
+.card.highlight-card.sh-no-print .form-group > label:not(.line-label),
+.card.sh-edit-card .form-group > label:not(.line-label),
+.card.sh-form-card .form-group > label:not(.line-label) {
+    font-size: 0.7rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--leather-2);
+}
+.card.highlight-card.sh-no-print .form-group > label small,
+.card.sh-edit-card .form-group > label small,
+.card.sh-form-card .form-group > label small { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink-soft); }
+.card.highlight-card.sh-no-print form > .form-actions,
+.card.sh-edit-card form > .form-actions,
+.card.sh-form-card form > .form-actions {
+    margin-top: 0.2rem; padding-top: 0.95rem;
+    border-top: 1px dashed rgba(120, 38, 50, 0.24);
+}
+.card.sh-edit-card { box-shadow: var(--paper-shadow); }
+/* one-field "add a party" forms: field and button on one line */
+.card.sh-add-card form.form-grid { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.75rem 1rem; }
+.card.sh-add-card form.form-grid > .form-group.full-width { grid-column: auto; }
+.card.highlight-card.sh-add-card.sh-no-print form.form-grid > .form-actions { grid-column: auto; margin-top: 0; padding-top: 0; border-top: 0; }
+.card.sh-add-card form.form-grid > .form-actions .btn { min-height: 2.65rem; }
+/* line items: carbon slips clipped into the form */
+.card.highlight-card.sh-no-print .invoice-line-row,
+.card.sh-edit-card .invoice-line-row {
+    border: 0; border-radius: 4px 10px 10px 4px;
+    background: var(--grain), linear-gradient(180deg, #fffefb, #fbf6f1);
+    box-shadow: inset 3px 0 0 rgba(186, 38, 56, 0.45), 0 0 0 1px rgba(120, 38, 50, 0.12), 0 5px 12px -9px rgba(70, 20, 30, 0.45);
+}
+.invoice-line-row .line-label { font-family: var(--serif); font-weight: 600; font-size: 0.98rem; }
+.form-grid .form-group.full-width > h3, .sh-form-section { color: var(--rose-italic); }
+.form-grid .form-group.full-width > h3::after, .sh-form-section::after { background: rgba(168, 38, 59, 0.2); }
+#invoice_total_display { font-family: var(--serif); font-weight: 600; font-size: 1.15rem; background-color: #fffaf0; border-color: transparent; color: var(--ink); }
+
 /* ---------- Phones ---------- */
 @media (max-width: 860px) {
+    .sh-view-search { flex: 1 1 100%; min-width: 0; order: 3; }
+    .sh-view-sum { order: 4; margin-left: 0.15rem; }
+    .folder-card.sh-folder { padding: 1rem 0.9rem 0.9rem; gap: 0.6rem; }
+    .sh-folder-sheet { padding: 0.65rem 0.75rem 0.6rem; gap: 0.42rem; }
+    .sh-folder-grid { gap: 1.7rem; margin-top: 1.25rem; }
+    .sh-folder-balance { font-size: 1.45rem; }
+    .card.ledger-book { padding-left: 1.75rem; }
+    .card.ledger-book::before { left: 0.82rem; }
+    .ledger-book > h2, .ledger-book .card-header-row h2,
+    .ledger-book .report-party-header h2, .ledger-book .ledger-report-header h2 { font-size: 1.15rem; }
+    .card.highlight-card.sh-no-print::before, .card.sh-edit-card::before, .card.sh-form-card::before { left: 1rem; right: 1rem; }
     .sh-bank-bar { border-radius: var(--radius-lg); padding: 0.6rem 0.7rem; }
     .sh-bank-form { flex: 1 1 100%; }
     select.sh-bank-select { flex: 1; min-width: 0; width: 100%; }
@@ -311,5 +568,12 @@ input#loss_display { background-color: var(--tint-red); border-color: var(--tint
     .sh-cur { color: #000; }
     .sh-aging-total, .sh-aging-bucket, .highlight-totals { background: none !important; box-shadow: none !important; border: 1px solid #bbb; }
     a { color: #000; text-decoration: none; }
+    .sh-view-bar, .sh-folder-grid { display: none !important; }
+    .sh-view-pane[data-pane="ledger"] { display: block !important; }
+    .card.ledger-book { padding-left: 0 !important; background: #fff !important; }
+    .card.ledger-book::before, .card.highlight-card.sh-no-print::before, .card.sh-edit-card::before, .card.sh-form-card::before { display: none !important; }
+    .ledger-book .data-table th { background: #f3f3f3 !important; color: #000 !important; border-bottom: 1px solid #999 !important; }
+    .ledger-book .data-table th.num, .ledger-book .data-table td.num { border-left: 0; }
+    .ledger-book .data-table tfoot td { border-top: 1px solid #000 !important; border-bottom: 3px double #000 !important; }
 }
 </style>

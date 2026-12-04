@@ -1,17 +1,39 @@
 {% extends "base.html" %}
 {% from "shared/macros.html" import row_actions with context %}
+{% import "shared/_folio_dash.html" as fd with context %}
 {% block title %}Printing Materials - RN COLOUR{% endblock %}
 {% block content %}
 {% include "materials/_glass_kit.html" %}
-<div class="page-header">
-    <div>
-        <h1>Printing Materials</h1>
-        <p class="page-subtitle">Overview — {{ today.strftime('%d %B %Y') }}</p>
-    </div>
+{{ fd.styles() }}
+{% set can_browse = not current_user.is_dashboard_only() %}
+{% call fd.head('Printing Materials', 'Overview — ' ~ today.strftime('%d %B %Y'), 'materials') %}
     <div class="header-actions">
         <a href="{{ url_for('materials_reports.daily_report') }}" class="btn btn-secondary">Daily Report</a>
     </div>
-</div>
+{% endcall %}
+
+{# ---- notes: hall stock and today's movement (read-only) ---- #}
+{% set in_hall = hall['in_hall'] %}{% set machine = hall['machine_hall'] %}
+{% call fd.board('Materials notes') %}
+    {{ fd.note('cream', 'In Hall Stock', fd.n(in_hall.kg, 1) ~ ' kg',
+               fd.n(in_hall.rolls, 1) ~ ' roll' ~ ('' if in_hall.rolls == 1 else 's') ~ ' · ' ~ in_hall['items'] ~ ' material' ~ ('' if in_hall['items'] == 1 else 's'),
+               url_for('materials.in_hall_stock') if can_browse else None, 'In Hall') }}
+    {{ fd.note('peach', 'Machine Hall', fd.n(machine.kg, 1) ~ ' kg',
+               fd.n(machine.rolls, 1) ~ ' roll' ~ ('' if machine.rolls == 1 else 's') ~ ' · ' ~ machine['items'] ~ ' material' ~ ('' if machine['items'] == 1 else 's'),
+               url_for('materials.machine_hall_stock') if can_browse else None, 'Machine Hall') }}
+    {{ fd.note('mint', 'Today · ' ~ today.strftime('%d %b'),
+               fd.n(stats.stock_in_today, 1) ~ ' in · ' ~ fd.n(stats.used_today, 1) ~ ' used',
+               'kg Stock In / Stock Left today' if (stats.stock_in_today or stats.used_today) else 'nothing recorded yet today',
+               url_for('materials_reports.daily_report') if can_browse else None, 'Daily Report') }}
+    {% if stats.recent_transactions %}
+        {% set last = stats.recent_transactions[0] %}
+        {{ fd.note('lilac', 'Last entry · ' ~ last.transaction_date.strftime('%d %b'),
+                   last.transaction_type ~ ' · ' ~ fd.n(last.quantity, 1) ~ ' kg', last.material.display_name) }}
+    {% else %}
+        {{ fd.note('lilac', 'Printing stock', fd.n(stats.total_inventory, 1) ~ ' kg',
+                   stats.live_stock|length ~ ' material' ~ ('' if stats.live_stock|length == 1 else 's') ~ ' listed') }}
+    {% endif %}
+{% endcall %}
 
 <div class="stats-grid">
     <div class="stat-card">

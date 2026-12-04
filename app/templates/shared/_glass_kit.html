@@ -206,3 +206,67 @@ a .gk-bank-name { color: inherit; text-decoration: underline; text-decoration-co
     .gk-edit .form-actions .btn { flex: 1 1 0; }
 }
 </style>
+{#- Rose Folio (skeuomorphic layer, see static/css/folio.css) for the Glue, Chemicals, Bank / Home Ledger,
+    Admin and shared edit pages. Not on the module dashboards (their own layout) or Job / SH pages. -#}
+{%- if not ((request.endpoint or '').endswith('dashboard') or request.blueprint in ('jobs', 'sh_main')) %}
+<style>
+/* Module eyebrow: a printed paper label with a brass rivet in the module's colour */
+.gk-eyebrow { border-radius: 6px; padding: 0.22rem 0.7rem 0.2rem 0.5rem; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.14em; color: var(--leather-2);
+    background: var(--grain), linear-gradient(180deg, #fffaf6, #f3e6e0); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.16), 0 2px 4px -2px rgba(70, 20, 30, 0.30); }
+.gk-eyebrow::before { background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0%, var(--gk-dot, var(--primary)) 55%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15), 0 1px 0 rgba(255, 255, 255, 0.8); }
+.gk-count { color: var(--leather-2); background: #f4e9e4; box-shadow: var(--deboss); }
+.stat-note { color: var(--ink-soft); }
+
+/* Form sheets are clipped to the desk */
+.gk-form-card, .gk-edit .card { margin-top: 0.9rem; }
+.gk-form-card::before, .gk-edit .card::before { content: ""; position: absolute; top: -9px; left: 50%; width: 92px; height: 18px; margin-left: -46px; border-radius: 6px 6px 9px 9px; pointer-events: none; z-index: 1;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, var(--brass-1), var(--brass-2) 60%, var(--brass-3));
+    box-shadow: inset 0 -1px 0 rgba(80, 50, 10, 0.35), 0 2px 4px rgba(70, 40, 10, 0.35); }
+.gk-edit .form-actions { border-top: 1px dashed rgba(178, 30, 34, 0.22); }
+
+/* Tables: paper totals under the double rule */
+.data-table tbody tr.row-total td, .data-table tfoot td { background: var(--grain), linear-gradient(180deg, #fdf6f3, #f7ebe6); }
+.data-table td a:not(.btn) { text-decoration-color: rgba(120, 38, 50, 0.30); }
+.gk-dash { color: #b5a3a6; }
+.gk-empty::before { background: radial-gradient(circle at 50% 50%, #fffaf7 0 22%, transparent 23%), var(--grain), linear-gradient(180deg, #fffdfb, #f1e5e0); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.15), 0 6px 14px -8px rgba(70, 20, 30, 0.40); }
+
+/* PDF builder column picker: raised paper; picked = pressed in */
+.checkbox-label { border-radius: 10px; background: var(--grain), linear-gradient(180deg, #fffdfb, #f3e9e4); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.14), 0 2px 5px -3px rgba(70, 20, 30, 0.35); }
+.checkbox-label:has(input:checked) { color: #7c1016; background: var(--grain), #f6e7e3; box-shadow: var(--deboss), inset 0 0 0 1.5px rgba(178, 30, 34, 0.45); }
+
+/* Low-stock sticky notes (Glue / Chemicals live inventory): amounts stay in print, not handwriting */
+.rf-low-board { margin-top: 0.4rem; }
+.rf-note-fig { display: block; margin-top: 0.4rem; font-size: 0.84rem; color: rgba(58, 16, 24, 0.78); font-variant-numeric: tabular-nums; }
+.rf-note-fig strong { font-family: var(--serif); font-weight: 600; font-size: 1.15rem; color: #3a1018; }
+
+/* Manila folders for companies / parties: <div class="rf-folders"><a class="folder-card rf-folder">… */
+.rf-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 1.4rem 1rem; margin: 0.9rem 0 1.35rem; }
+.rf-folder { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.rf-folder:hover { color: var(--ink); text-decoration: none; }
+.rf-folder:focus-visible { outline: 3px solid rgba(178, 30, 34, 0.45); outline-offset: 3px; }
+.rf-folder-name { font-family: var(--serif); font-weight: 600; font-size: 1.08rem; line-height: 1.2; color: var(--ink); overflow-wrap: anywhere; }
+.rf-folder-figure { margin-top: 0.35rem; font-family: var(--serif); font-weight: 600; font-size: 1.45rem; line-height: 1.1; letter-spacing: -0.015em; color: #3a1018; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.rf-folder-figure small { font-family: var(--font, inherit); font-size: 0.8rem; font-weight: 600; color: #6b4a3c; margin-left: 0.2rem; letter-spacing: 0; }
+.rf-folder-figure.gk-neg { color: #8f1a24; }
+.rf-folder-figure.gk-pos { color: #0b5a3c; }
+.rf-folder-sub { font-size: 0.78rem; color: #6b4a3c; }
+.rf-folder-go { margin-top: 0.45rem; font-size: 0.78rem; font-weight: 700; color: #7c1016; }
+.rf-folder--to_receive .folder-tab { color: #22543d; }
+.rf-folder--to_pay .folder-tab { color: #7c1016; }
+@media (max-width: 860px) {
+    .rf-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem 0.7rem; }
+    .rf-folder.folder-card { padding: 0.85rem 0.8rem 0.75rem; }
+    .rf-folder-figure { font-size: 1.2rem; white-space: normal; }
+}
+</style>
+{%- if request.blueprint in ('bank_ledger', 'home_ledger') or (request.endpoint or '').startswith('stock_edits.edit_bank') or (request.endpoint or '').startswith('stock_edits.edit_home') %}
+<style>
+/* Ledger book: a red double margin rule, ruled columns between the money columns, serif totals */
+.card:not(.rk-sec):has(.gk-table) { background: linear-gradient(90deg, transparent 8px, rgba(214, 58, 72, 0.32) 8px 9px, transparent 9px 11px, rgba(214, 58, 72, 0.32) 11px 12px, transparent 12px), var(--glass-sheen) !important; }
+.gk-table .data-table th.num + th.num, .gk-table .data-table td.num + td.num { border-left: 1px solid rgba(178, 30, 34, 0.10); }
+.gk-table .data-table tr.row-total td, .gk-table .data-table tfoot td { font-family: var(--serif); font-weight: 600; }
+.gk-table .data-table tr.row-total td.num, .gk-table .data-table tfoot td.num { font-size: 1.02em; font-variant-numeric: lining-nums tabular-nums; }
+.gk-bank-title .gk-bank-acct { font-family: var(--font, inherit); }
+</style>
+{%- endif %}
+{%- endif %}

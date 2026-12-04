@@ -64,7 +64,20 @@ def _job_summary(job: PrintJob) -> str:
 @jobs_bp.route("/")
 @login_required
 def dashboard():
-    return render_template("jobs/dashboard.html", stats=jobs_service.dashboard_stats())
+    # Last few finished jobs for the "Completed" column of the job board (display only).
+    recently_completed = (
+        PrintJob.query.options(lazyload(PrintJob.inks))
+        .filter(PrintJob.status == PrintJob.STATUS_COMPLETED)
+        .order_by(db.func.coalesce(PrintJob.completed_at, PrintJob.created_at).desc(), PrintJob.id.desc())
+        .limit(6)
+        .all()
+    )
+    return render_template(
+        "jobs/dashboard.html",
+        stats=jobs_service.dashboard_stats(),
+        recently_completed=recently_completed,
+        to_pkt=jobs_service.to_pkt,
+    )
 
 
 @jobs_bp.route("/new", methods=["GET", "POST"])

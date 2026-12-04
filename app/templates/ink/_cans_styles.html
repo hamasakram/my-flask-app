@@ -260,3 +260,40 @@
     .cans-chev, .cans-switch span, .cans-switch span::after { transition: none; }
 }
 </style>
+{#- Rose Folio: debossed picker + stepper with brass knobs, paper stock card, serif counts. -#}
+{%- if not ((request.endpoint or '').endswith('dashboard') or request.blueprint in ('jobs', 'sh_main')) %}
+<style>
+.cans-page { --cans-field: var(--field-bg); --cans-focus: 0 0 0 3px rgba(178, 30, 34, 0.16); --cans-soft: rgba(255, 250, 247, 0.8); --cans-soft-ring: var(--deboss); }
+.cans-eyebrow { color: var(--rose-italic); }
+.cans-trigger, .cans-step { border-color: transparent; background: var(--field-bg); box-shadow: var(--deboss); }
+.cans-trigger:hover { background: #fffaf8; border-color: transparent; }
+.cans-trigger:focus-visible, .cans-trigger[aria-expanded="true"], .cans-step:focus-within { border-color: transparent; background: var(--field-bg-focus); box-shadow: var(--deboss), var(--cans-focus); }
+.cans-form-card .cans-step input, .cans-form-card .cans-step input:focus { background-color: transparent !important; box-shadow: none !important; font-family: var(--serif); font-weight: 600; color: var(--ink); }
+.cans-step-btn { color: #4a2e0c; background: radial-gradient(circle at 35% 28%, #fff7df 0%, var(--brass-1) 38%, var(--brass-2) 78%, var(--brass-3) 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -2px 2px rgba(90, 55, 10, 0.25), 0 0 0 1px rgba(120, 80, 20, 0.45), 0 3px 6px -2px rgba(70, 40, 10, 0.45); }
+.cans-step-btn:hover { background: radial-gradient(circle at 35% 28%, #fffaf0 0%, #f6e2b2 38%, #d3a75a 78%, var(--brass-3) 100%); }
+.cans-step-btn:active { transform: translateY(1px) scale(0.97); background: radial-gradient(circle at 50% 60%, #e9cf94 0%, var(--brass-2) 70%, var(--brass-3) 100%); }
+.cans-step-btn:focus-visible { outline-color: rgba(178, 30, 34, 0.45); }
+.cans-step-btn[disabled] { color: #b5a3a6; background: var(--grain), #efe5e1; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.12); }
+.cans-pop { background: var(--grain), linear-gradient(180deg, #fffdfb 0%, #f8efeb 100%); box-shadow: var(--paper-shadow-lift); border-color: rgba(255, 255, 255, 0.9); }
+.cans-pop-search { background: rgba(249, 239, 235, 0.7); }
+.cans-hl { background: rgba(242, 200, 120, 0.55); }
+.cans-code { color: #4c1d24; background: #fffaf7; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.20); }
+.cans-card { background: var(--grain), linear-gradient(180deg, #fffdfb 0%, #f6ece7 100%); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.14), 0 8px 16px -10px rgba(70, 20, 30, 0.45); }
+.cans-card-stock { border-left-color: rgba(178, 30, 34, 0.20); border-top-color: rgba(178, 30, 34, 0.20); }
+.cans-card.cans-card-zero .cans-card-stock { border-left-color: rgba(155, 28, 28, 0.30); border-top-color: rgba(155, 28, 28, 0.30); }
+.cans-opt.cans-active { background: rgba(178, 30, 34, 0.09); }
+@media (hover: hover) { .cans-opt:hover { background: rgba(178, 30, 34, 0.06); } }
+.cans-card-label { color: rgba(76, 18, 28, 0.62); letter-spacing: 0.1em; }
+.cans-card-num, .cans-stat-value { font-family: var(--serif); font-weight: 600; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.cans-card-num small, .cans-stat-value small { font-family: var(--font, inherit); }
+.cans-card.cans-card-zero { background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 30%), var(--grain), var(--note-rose); box-shadow: 0 1px 1px rgba(70, 20, 30, 0.12), 0 10px 16px -10px rgba(70, 20, 30, 0.45); }
+.cans-link { box-shadow: var(--deboss); }
+.cans-link-head:hover { background: rgba(255, 255, 255, 0.5); }
+.cans-link-body { background: rgba(255, 252, 250, 0.6); }
+.cans-switch input:focus-visible + span { outline-color: rgba(178, 30, 34, 0.45); }
+.cans-switch span { background: #e9dcd7; box-shadow: var(--deboss); }
+.cans-page .cans-stat { border-radius: 14px; background: var(--grain), linear-gradient(180deg, #fffdfb 0%, #f5ebe6 100%); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.13), 0 8px 14px -10px rgba(70, 20, 30, 0.40); }
+.cans-stat-label { text-transform: uppercase; letter-spacing: 0.09em; font-size: 0.66rem; font-weight: 750; color: rgba(76, 18, 28, 0.62); }
+.cans-day-top h2 { font-family: var(--serif); font-weight: 600; font-size: 1.12rem; }
+</style>
+{%- endif %}

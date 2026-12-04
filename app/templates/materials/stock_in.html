@@ -78,6 +78,6 @@
 
 {% block scripts %}
 <script>
-document.getElementById('transaction_date').valueAsDate = new Date();
+(function () { var d = document.getElementById('transaction_date'); if (d) d.valueAsDate = new Date(); })();
 </script>
 {% endblock %}

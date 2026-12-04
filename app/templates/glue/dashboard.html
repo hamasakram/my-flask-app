@@ -1,20 +1,47 @@
 {% extends "base.html" %}
 {% block title %}Glue Dashboard - RN COLOUR{% endblock %}
+{% import "shared/_folio_dash.html" as fd with context %}
 {% block content %}
 {% include "shared/_glass_kit.html" %}
-<div class="page-header gk-head">
-    <div>
-        <span class="gk-eyebrow gk-glue">Glue</span>
-        <h1>Glue Dashboard</h1>
-        <p class="page-subtitle">Glue inventory overview — {{ today.strftime('%d %B %Y') }}</p>
-    </div>
+{{ fd.styles() }}
+{% set can_browse = not current_user.is_dashboard_only() %}
+{% call fd.head('Glue Dashboard', 'Glue inventory overview — ' ~ today.strftime('%d %B %Y'), 'glue', 'gk-head') %}
     {% if current_user.can_edit() %}
     <div class="header-actions">
         <a href="{{ url_for('glue.receive_stock') }}" class="btn btn-primary">Stock Received</a>
         <a href="{{ url_for('glue.use_stock') }}" class="btn btn-secondary">Record Usage</a>
     </div>
     {% endif %}
-</div>
+{% endcall %}
+
+{# ---- notes: stock on hand, today, reorder, last entry (read-only) ---- #}
+{% call fd.board('Glue notes') %}
+    {{ fd.note('cream', 'On hand', fd.n(stats.total_inventory, 1) ~ ' in stock',
+               stats.by_item|length ~ ' item' ~ ('' if stats.by_item|length == 1 else 's') ~ ' · ' ~ stats.by_company|length ~ ' compan' ~ ('y' if stats.by_company|length == 1 else 'ies'),
+               url_for('glue.live_inventory') if can_browse else None, 'Live Inventory') }}
+    {{ fd.note('mint', 'Today · ' ~ today.strftime('%d %b'),
+               fd.n(stats.received_today, 1) ~ ' in · ' ~ fd.n(stats.used_today, 1) ~ ' used',
+               'received / used today' if (stats.received_today or stats.used_today) else 'nothing recorded yet today') }}
+    {% if stats.low_stock %}
+        {% set low = stats.low_stock|sort(attribute='current')|first %}
+        {{ fd.note('blush', 'To reorder', stats.low_stock|length ~ ' item' ~ ('' if stats.low_stock|length == 1 else 's') ~ ' low',
+                   'lowest: ' ~ low.item.display_name ~ ' — ' ~ fd.n(low.current, 1) ~ ' (low at ' ~ low.threshold ~ ')',
+                   url_for('glue.live_inventory') if can_browse else None, 'Check stock', 'bad') }}
+    {% else %}
+        {{ fd.note('blush', 'To reorder', 'All above threshold', 'nothing to reorder right now', None, 'Open', 'good') }}
+    {% endif %}
+    {% if stats.recent_transactions %}
+        {% set last = stats.recent_transactions[0] %}
+        {{ fd.note('lilac', 'Last entry · ' ~ last.transaction_date.strftime('%d %b'),
+                   last.transaction_type ~ ' · ' ~ fd.n(last.quantity, 1),
+                   last.item.display_name ~ ' · ' ~ last.company.name) }}
+    {% elif not has_opening_stock %}
+        {{ fd.note('lilac', 'Setup', 'Opening stock not set', 'add records from 1 June first, then opening stock',
+                   url_for('glue.opening_stock') if current_user.can_edit() else None, 'Opening Stock') }}
+    {% else %}
+        {{ fd.note('lilac', 'Last entry', 'No entries yet', 'receipts and usage show up here') }}
+    {% endif %}
+{% endcall %}
 
 <div class="stats-grid">
     <div class="stat-card accent-blue">

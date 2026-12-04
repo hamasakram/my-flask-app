@@ -1,10 +1,41 @@
 {% extends "base.html" %}
-{% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
 {% block title %}SH Traders Dashboard{% endblock %}
+{% import "shared/_folio_dash.html" as fd with context %}
 {% block content %}
-{{ sh_page_header('SH Traders Dashboard', 'Profit / loss overview — ' ~ today.strftime('%d %B %Y')) }}
+{% include "sh_traders/_glass_styles.html" %}
+{{ fd.styles() }}
+{% set can_browse = not current_user.is_dashboard_only() %}
+{{ fd.head('SH Traders Dashboard', 'Profit / loss overview — ' ~ today.strftime('%d %B %Y'), 'sh', 'sh-page-header',
+           url_for('static', filename='images/sh-traders-logo-glass.png'), 'Sami Hamas Traders') }}
 {{ sh_bank_selector(banks, current_bank) }}
+
+{# ---- notes: this month, all time, brokers, bank (amounts only for users who may see them) ---- #}
+{% call fd.board('SH Traders notes') %}
+{% if current_user.can_view_sensitive() %}
+    {{ fd.note('mint' if stats.month_net >= 0 else 'rose', 'This month · ' ~ stats.month_label,
+               fd.rs(stats.month_net) ~ (' profit' if stats.month_net >= 0 else ' loss'),
+               stats.month_count ~ ' record' ~ ('' if stats.month_count == 1 else 's') ~ ' · ' ~ fd.rs(stats.month_profit) ~ ' profit, ' ~ fd.rs(stats.month_loss) ~ ' loss',
+               url_for('sh_main.profit_loss') if can_browse else None, 'Records', 'good' if stats.month_net >= 0 else 'bad') }}
+    {{ fd.note('cream', 'All time', fd.rs(stats.total_net) ~ ' net',
+               stats.record_count ~ ' profit / loss record' ~ ('' if stats.record_count == 1 else 's')) }}
+    {% set brokers = [] %}
+    {% for key, bucket in stats.broker_summaries.items() %}{% set _ = brokers.append(bucket.label.split(' ')[0] ~ ' ' ~ fd.rs(bucket.profit - bucket.loss)) %}{% endfor %}
+    {% if brokers %}
+    {{ fd.note('lilac', 'Brokers', brokers[0], brokers[1:]|join(' · ') or None) }}
+    {% endif %}
+    {% if current_bank %}
+    {{ fd.note('peach', 'Bank', current_bank.name, 'opening ' ~ fd.rs(current_bank.opening_balance),
+               url_for('sh_main.banks') if current_user.can_edit() else None, 'Banks') }}
+    {% endif %}
+{% else %}
+    {{ fd.note('mint', 'This month · ' ~ stats.month_label, stats.month_count ~ ' record' ~ ('' if stats.month_count == 1 else 's'), 'amounts are hidden for view-only access') }}
+    {% if stats.latest_record %}
+    {{ fd.note('cream', 'Latest record · ' ~ stats.latest_record.record_date.strftime('%d %b'), stats.latest_record.material_name, stats.latest_record.broker_label) }}
+    {% endif %}
+    {% if current_bank %}{{ fd.note('peach', 'Bank', current_bank.name, 'selected bank') }}{% endif %}
+{% endif %}
+{% endcall %}
 
 {% if current_user.can_view_sensitive() %}
 <div class="stats-grid sh-stats">

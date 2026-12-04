@@ -1,0 +1,373 @@
+{# Rose Folio look for the Job Planning pages: cork board, job pad (legal pad), progress ring,
+   manila job folder and paper form sections. Presentation only — include after _glass_jobs. #}
+<style>
+/* ---------- page header ---------- */
+.fj-greet { margin: 0 0 0.15rem; font-family: var(--hand); font-size: 1.45rem; font-weight: 600; line-height: 1.1; color: var(--rose-italic); }
+.fj-section-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin: 0.35rem 0 0.85rem; }
+.fj-section-title { margin: 0; font-family: var(--serif); font-size: 1.3rem; font-weight: 600; letter-spacing: -0.015em; color: var(--ink); }
+.fj-section-title em { font-style: italic; font-weight: 500; color: var(--rose-italic); }
+
+/* the rose theme has no blue: "to produce" boxes and lines become leather ink on cream */
+.job-produce-group, .job-details-produce {
+    background: var(--grain), linear-gradient(180deg, #fbf1e1, #f6e6cf);
+    box-shadow: inset 4px 0 0 var(--leather-1), inset 0 0 0 1px rgba(120, 38, 50, 0.16);
+}
+.job-produce-group label, .job-details-produce dt { color: var(--leather-2) !important; }
+.job-details-produce dd { color: var(--leather-2); font-family: var(--serif); font-weight: 600; letter-spacing: -0.01em; }
+.job-meta-produce, .job-meta-produce strong { color: var(--leather-2); }
+
+/* "Mark Completed" keeps its green enamel (folio's paper-button rule otherwise catches .job-btn-success) */
+button.btn.job-btn-success:not(.btn-primary):not(.btn-danger) {
+    color: #fff; border: 1px solid #125c33;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 48%), linear-gradient(180deg, #2f9f63 0%, #1d7a45 58%, #15663a 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 40, 20, 0.18), 0 1px 1px rgba(0, 40, 20, 0.25), 0 6px 14px -6px rgba(23, 114, 63, 0.6);
+    text-shadow: 0 -1px 0 rgba(0, 40, 20, 0.3);
+}
+button.btn.job-btn-success:not(.btn-primary):not(.btn-danger):hover { color: #fff; filter: brightness(1.06); background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 48%), linear-gradient(180deg, #2f9f63 0%, #1d7a45 58%, #15663a 100%); }
+
+/* ==========================================================================
+   Cork board (dashboard)
+   ========================================================================== */
+.fj-board { margin-bottom: 1.6rem; }
+.fj-cork { align-items: start; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; padding: 1.25rem 1.1rem 1.4rem; }
+.fj-cork .cork-col { gap: 1rem; }
+.fj-cork .cork-title { margin-bottom: 0.2rem; }
+.fj-count {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 1.6rem; height: 1.45rem; padding: 0 0.45rem;
+    border-radius: 999px; font-family: var(--font, inherit); font-size: 0.74rem; font-weight: 700; color: var(--leather-2);
+    background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 1px rgba(120, 38, 50, 0.18); font-variant-numeric: tabular-nums;
+}
+.fj-cork-dot { display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.45rem; border-radius: 50%; vertical-align: 0.05em; box-shadow: inset 0 -1px 1px rgba(0, 0, 0, 0.25); }
+.fj-cork-dot--pending { background: #e08a2e; }
+.fj-cork-dot--in_progress { background: #b23a48; }
+.fj-cork-dot--completed { background: #2e8b57; }
+
+.fj-pin { padding: 1rem 0.95rem 0.85rem; }
+.fj-pin:nth-child(3n) { --tilt: -0.9deg; }
+.fj-pin:nth-child(4n) { --tilt: 0.35deg; }
+.fj-pin-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.fj-pin-top .fj-pin-date { font-weight: 600; letter-spacing: 0.04em; }
+.fj-pin-name { display: block; margin: 0.35rem 0 0.1rem; font-family: var(--serif); font-size: 1.08rem; font-weight: 600; line-height: 1.22; letter-spacing: -0.01em; color: var(--ink); overflow-wrap: anywhere; }
+.fj-pin-cust { display: block; font-size: 0.82rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+.fj-pin-qty { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px dashed rgba(120, 38, 50, 0.22); }
+.fj-pin-qty span { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); }
+.fj-pin-qty strong { font-size: 0.98rem; font-weight: 750; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fj-pin-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.5rem; margin-top: 0.55rem; }
+.fj-pin-why { font-size: 0.76rem; font-weight: 600; color: #a3242f; }
+.fj-pin-why.fj-pin-when { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.fj-pin-open { margin-left: auto; font-size: 0.76rem; font-weight: 700; color: var(--rose-italic); white-space: nowrap; }
+a.fj-pin:hover .fj-pin-open { text-decoration: underline; }
+.fj-pin--short::after, .fj-pin--ready::after {
+    content: ""; position: absolute; left: 0; top: 0.9rem; bottom: 0.9rem; width: 3px; border-radius: 0 3px 3px 0;
+}
+.fj-pin--short::after { background: #c8323c; }
+.fj-pin--ready::after { background: #2e8b57; }
+.fj-pin-empty {
+    padding: 1.1rem 0.9rem; text-align: center;
+    font-family: var(--hand); font-size: 1.3rem; font-weight: 600; line-height: 1.15; color: rgba(60, 25, 5, 0.72);
+    border: 2px dashed rgba(255, 248, 238, 0.65); border-radius: 6px; background: rgba(255, 248, 238, 0.22);
+}
+.fj-pin-more {
+    display: block; padding: 0.55rem 0.8rem; text-align: center; border-radius: 6px;
+    font-family: var(--hand); font-size: 1.25rem; font-weight: 600; line-height: 1.1; color: var(--ink); text-decoration: none;
+    background: var(--grain), linear-gradient(180deg, #fff6d6, #f7ebc1);
+    box-shadow: 0 1px 1px rgba(60, 25, 5, 0.25), 0 8px 14px -10px rgba(60, 25, 5, 0.65);
+    transform: rotate(0.6deg);
+}
+.fj-pin-more:hover { color: var(--rose-italic); }
+
+/* ==========================================================================
+   Job pad: legal pad where every text line sits on a ruled line
+   (each block and table cell carries its own 32px ruling, so lines never drift)
+   ========================================================================== */
+.fj-pad { --fj-line: 32px; --fj-rule: rgba(120, 150, 200, 0.42); --fj-gutter: 3.3rem; --fj-margin: 2.35rem; margin-bottom: 1.5rem; }
+.fj-pad .legal-pad-head { font-size: 0.64rem; }
+.fj-pad .legal-pad-body {
+    position: relative;
+    padding: 0;
+    background: var(--grain), #fff6d6;
+    line-height: var(--fj-line);
+    color: #2b1a1e;
+}
+.fj-pad .legal-pad-body::before {          /* double red margin, drawn over the rules */
+    content: ""; position: absolute; top: 0; bottom: 0; left: var(--fj-margin); width: 3px; z-index: 3; pointer-events: none;
+    border-left: 1px solid rgba(214, 58, 72, 0.6); border-right: 1px solid rgba(214, 58, 72, 0.32);
+}
+.fj-ruled {
+    background-image: repeating-linear-gradient(180deg, transparent 0 calc(var(--fj-line) - 1px), var(--fj-rule) calc(var(--fj-line) - 1px) var(--fj-line));
+    line-height: var(--fj-line);
+}
+.fj-row { padding: 0 1.1rem 0 var(--fj-gutter); }
+.fj-line { display: flex; align-items: center; flex-wrap: wrap; column-gap: 0.75rem; row-gap: 0; min-height: var(--fj-line); }
+.fj-line--split { justify-content: space-between; }
+.fj-line .badge { line-height: 1.35; }
+.fj-pad .hand-heading, .fj-hand-title { font-family: var(--hand); font-weight: 600; font-size: 1.55rem; line-height: var(--fj-line); color: var(--rose-italic); margin: 0; }
+.fj-hand { font-family: var(--hand); font-weight: 600; font-size: 1.42rem; letter-spacing: 0.005em; color: #2b1a1e; text-decoration: none; }
+a.fj-hand:hover { color: var(--rose-italic); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.fj-pad-meta { font-size: 0.8rem; color: #6b5258; }
+.fj-pad-meta strong { color: #2b1a1e; }
+.fj-pad-title { padding-top: var(--fj-line); }                       /* one blank line below the leather strip */
+.fj-pad-title .btn { margin-left: auto; }
+.fj-pad-filler { height: calc(var(--fj-line) * 3); }
+.fj-no { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #6b5258; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fj-group { padding-top: var(--fj-line); }
+.fj-group-title { display: flex; align-items: baseline; gap: 0.6rem; }
+.fj-group-title .fj-hand-title { font-size: 1.45rem; }
+.fj-group-title small { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #6b5258; }
+
+/* buttons on the pad: 26px tall + 3px above/below = exactly one ruled line */
+.fj-pad .btn-sm { min-height: 26px; padding: 0 0.7rem; margin-top: 3px; margin-bottom: 3px; line-height: 1.2; }
+.fj-pad .table-actions, .fj-pad .job-card-actions { row-gap: 0; margin-top: 0; min-height: var(--fj-line); align-items: center; }
+.fj-pad .job-actions-divider { height: 1.1rem; }
+
+/* tables on the pad */
+.fj-pad .legal-pad-body .data-table { background: transparent !important; font-size: 0.89rem; }
+.fj-pad .legal-pad-body .data-table th,
+.fj-pad .legal-pad-body .data-table td {
+    padding-top: 0; padding-bottom: 0;
+    line-height: var(--fj-line);
+    vertical-align: top;
+    border-bottom: 0 !important;
+    font-family: var(--font, inherit);
+    font-size: inherit;
+    font-weight: 500;
+    color: #2b1a1e;
+    background-color: transparent;
+    background-image: repeating-linear-gradient(180deg, transparent 0 calc(var(--fj-line) - 1px), var(--fj-rule) calc(var(--fj-line) - 1px) var(--fj-line));
+}
+.fj-pad .legal-pad-body .data-table th {
+    position: static;
+    background-image: none !important;
+    background-color: transparent !important;
+    border-bottom: 3px double rgba(214, 58, 72, 0.5) !important;
+    color: var(--rose-italic) !important;
+    font-size: 0.64rem !important;
+    font-weight: 800;
+}
+.fj-pad .legal-pad-body .data-table th:first-child,
+.fj-pad .legal-pad-body .data-table td:first-child { padding-left: var(--fj-gutter); }
+.fj-pad .legal-pad-body .data-table th:last-child,
+.fj-pad .legal-pad-body .data-table td:last-child { padding-right: 1.1rem; }
+.fj-pad .legal-pad-body .data-table td strong { font-weight: 700; }
+.fj-pad .data-table tbody tr, .fj-pad .data-table tbody tr:nth-child(even) { background: transparent; }
+.fj-pad .legal-pad-body .data-table tbody tr:hover td {
+    background: repeating-linear-gradient(180deg, transparent 0 calc(var(--fj-line) - 1px), var(--fj-rule) calc(var(--fj-line) - 1px) var(--fj-line)), rgba(255, 255, 255, 0.38) !important;
+}
+.fj-pad .data-table tbody tr.job-row-short { background: rgba(245, 158, 11, 0.10); }
+.fj-pad .data-table tbody tr.gjob-line-out, .fj-pad .data-table tbody tr.gjob-line-unlisted { background: rgba(239, 68, 68, 0.085); }
+.fj-pad .data-table td.empty { text-align: left; font-family: var(--hand) !important; font-size: 1.3rem !important; color: #6b5258; }
+.fj-pad .table-scroll { overflow-x: auto; }
+.fj-pad .gl-sub { display: block; margin: 0; line-height: var(--fj-line); font-size: 0.78rem; color: #6b5258; }
+.fj-pad .job-mini-line { padding: 0; min-height: var(--fj-line); line-height: var(--fj-line); }
+.fj-pad .job-mini-line .job-dot { margin-top: 12px; }
+.fj-pad .gjob-stock-line { margin: 0; min-height: var(--fj-line); align-items: center; }
+.fj-pad .gjob-no { color: #2b1a1e; }
+.fj-pad .job-link.gjob-no:hover { color: var(--rose-italic); }
+.fj-pad .job-shortfall { margin-top: 0; }
+.fj-pad .job-status-cell { white-space: normal; }
+
+/* alerts written on the pad: a highlighter wash over the ruled lines */
+.fj-pad .job-alerts { display: block; margin: 0; }
+.fj-pad .job-alert {
+    margin: 0; padding: 0 1.1rem 0 var(--fj-gutter); border-radius: 0; font-size: 0.88rem; line-height: var(--fj-line);
+    background-image: repeating-linear-gradient(180deg, transparent 0 calc(var(--fj-line) - 1px), var(--fj-rule) calc(var(--fj-line) - 1px) var(--fj-line));
+}
+.fj-pad .job-alert-out { background-color: rgba(239, 68, 68, 0.10); box-shadow: inset 4px 0 0 #d6404a; }
+.fj-pad .job-alert-short { background-color: rgba(245, 158, 11, 0.13); box-shadow: inset 4px 0 0 #e08a2e; }
+.fj-pad .job-alert-new { background-color: rgba(16, 185, 129, 0.11); box-shadow: inset 4px 0 0 #2e8b57; }
+.fj-pad .job-alert-head { margin: 0; align-items: center; row-gap: 0; }
+.fj-pad .job-alert-title { margin: 0; font-size: 0.72rem; line-height: var(--fj-line); }
+.fj-pad .job-alert-list { margin: 0; padding-left: 1.1rem; }
+.fj-pad .job-alert-list li { padding: 0; line-height: var(--fj-line); }
+.fj-pad .job-now-note {
+    margin: 0; padding: 0 1.1rem 0 var(--fj-gutter); border-radius: 0; min-height: var(--fj-line); line-height: var(--fj-line);
+    background-color: rgba(16, 185, 129, 0.11); box-shadow: inset 4px 0 0 #2e8b57;
+    background-image: repeating-linear-gradient(180deg, transparent 0 calc(var(--fj-line) - 1px), var(--fj-rule) calc(var(--fj-line) - 1px) var(--fj-line));
+}
+
+/* one job on the pad (Pending Jobs) */
+.fj-pad .fj-mat-table th:not(:first-child), .fj-pad .fj-mat-table td:not(:first-child) { padding-left: 0.42rem; padding-right: 0.42rem; }
+.fj-pad .fj-mat-table td.gl-title { min-width: 10.5rem; }
+.fj-pad .fj-mat-table td.job-status-cell { min-width: 8.5rem; }
+.fj-pad .gjob-name-cell { min-width: 10rem; }
+.fj-pad .gjob-status-stock { white-space: normal; }
+.fj-pad .gjob-status-stock .badge { margin: 0 0.25rem 0 0; }
+.fj-entry { padding-top: var(--fj-line); }
+.fj-entry + .fj-entry { border-top: 0; }
+.fj-entry-title { margin: 0; display: flex; align-items: center; flex-wrap: wrap; column-gap: 0.65rem; row-gap: 0; min-height: var(--fj-line); line-height: var(--fj-line); font-weight: 600; }
+.fj-entry-title .fj-hand { font-size: 1.6rem; }
+.fj-entry .job-card-actions { padding: 0 1.1rem 0 var(--fj-gutter); }
+.fj-entry-sub { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--rose-italic); }
+
+/* pad + side column (progress ring and sticky notes) */
+.fj-pad-layout { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 1.5rem; align-items: start; }
+.fj-aside { display: flex; flex-direction: column; gap: 1.35rem; position: sticky; top: 1rem; }
+.fj-aside .sticky-board { grid-template-columns: 1fr; margin: 0.35rem 0 0; gap: 1.35rem; }
+.fj-ring-card { padding: 1.1rem 1.1rem 1rem; text-align: center; }
+.fj-ring-card .stat-label { display: block; margin-bottom: 0.5rem; }
+.fj-ring { position: relative; width: 132px; height: 132px; margin: 0 auto 0.5rem; }
+.fj-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.fj-ring-track { fill: none; stroke: rgba(120, 38, 50, 0.12); stroke-width: 11; }
+.fj-ring-value { fill: none; stroke: url(#fjRingGrad); stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray 0.9s cubic-bezier(0.2, 0.8, 0.25, 1); }
+.fj-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.fj-ring-center strong { font-family: var(--serif); font-size: 2rem; font-weight: 600; line-height: 1; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.fj-ring-center span { margin-top: 0.2rem; font-size: 0.72rem; font-weight: 700; color: var(--ink-soft); }
+.fj-ring-legend { display: flex; justify-content: center; gap: 0.9rem; flex-wrap: wrap; font-size: 0.8rem; color: var(--ink-soft); }
+.fj-ring-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.fj-ring-legend i { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: 0.02em; }
+.fj-note-link { display: inline-block; margin-top: 0.45rem; font-size: 0.78rem; font-weight: 700; color: var(--leather-2); }
+.fj-note-num { font-family: var(--serif); font-variant-numeric: lining-nums tabular-nums; font-weight: 600; }
+
+/* filter card above the job pad */
+.fj-filter-card { margin-bottom: 1.25rem; }
+.fj-filter-card .job-result-count { margin: 0.6rem 0 0; }
+
+/* ==========================================================================
+   Purchase list (shopping list on the pad)
+   ========================================================================== */
+.fj-check { display: inline-block; width: 0.95rem; height: 0.95rem; margin-right: 0.55rem; vertical-align: -0.12em; border: 1.5px solid rgba(43, 26, 30, 0.55); border-radius: 3px; background: rgba(255, 255, 255, 0.45); transform: rotate(-2deg); }
+.fj-pad .purchase-material { font-weight: 700; }
+.fj-pad .purchase-table td.gl-title { min-width: calc(var(--fj-gutter) + 10.5rem); }
+.fj-nw { white-space: nowrap; }
+.fj-pad .purchase-reason-sub { white-space: nowrap; }
+.fj-pad .purchase-breakdown { white-space: normal; }
+.fj-pad .purchase-jobs { min-width: 12rem; }
+.fj-pad .purchase-material-sub, .fj-pad .purchase-reason-sub, .fj-pad .purchase-breakdown, .fj-pad .purchase-qty-note { display: block; margin: 0; line-height: var(--fj-line); }
+.fj-pad .purchase-unlisted { margin: 0; vertical-align: 1px; }
+.fj-pad .purchase-jobs li { padding: 0; line-height: var(--fj-line); }
+.fj-pad .purchase-jobs li + li { border-top: 0; }
+.fj-pad .purchase-row-out td:first-child, .fj-pad .purchase-row-short td:first-child { box-shadow: none; }
+.fj-pad .purchase-row-out { background: rgba(239, 68, 68, 0.075) !important; }
+.fj-pad .purchase-row-short { background: rgba(245, 158, 11, 0.09) !important; }
+.fj-pad .purchase-row-out td:first-child { box-shadow: inset 4px 0 0 #d6404a; }
+.fj-pad .purchase-row-short td:first-child { box-shadow: inset 4px 0 0 #e08a2e; }
+.fj-pad .purchase-total-row td { background-color: transparent !important; border-top: 3px double rgba(214, 58, 72, 0.5) !important; font-weight: 700; }
+.fj-pad .purchase-total-row td:first-child { font-family: var(--hand) !important; font-size: 1.45rem !important; font-weight: 600 !important; color: var(--rose-italic) !important; }
+.fj-pad .purchase-to-buy { color: #a3141d; }
+.fj-pad .purchase-total-row .purchase-to-buy { text-decoration: underline double rgba(163, 20, 29, 0.6); text-underline-offset: 4px; }
+.fj-pad .purchase-legend { margin: 0; font-size: 0.8rem; color: #6b5258; }
+.fj-pad .purchase-empty { margin: 0; padding: 0 1.1rem 0 var(--fj-gutter); border-radius: 0; box-shadow: inset 4px 0 0 #2e8b57; background-color: rgba(16, 185, 129, 0.10); line-height: var(--fj-line); }
+.fj-pad .purchase-empty strong { font-family: var(--hand); font-size: 1.5rem; font-weight: 600; }
+.fj-pad .purchase-empty-icon { width: 1.6rem; height: 1.6rem; font-size: 0.85rem; }
+
+/* ==========================================================================
+   Job page: manila job folder
+   ========================================================================== */
+.fj-folder { margin: 2rem 0 1.5rem; padding: 1.35rem 1.35rem 1.2rem; cursor: default; }
+.fj-folder:hover { transform: none; }
+.fj-folder h2 { margin: 0 0 0.9rem; font-family: var(--serif); font-size: 1.12rem; font-weight: 600; color: #4a2410; }
+.fj-folder .job-details dt { color: #7a4a2a; }
+.fj-folder .job-details dd { color: #2a1408; }
+.fj-folder .job-details-produce { background: rgba(255, 250, 240, 0.65); box-shadow: inset 4px 0 0 var(--leather-1), inset 0 0 0 1px rgba(150, 80, 50, 0.2); }
+.fj-folder .job-notes { color: #2b1a1e; }
+
+/* ==========================================================================
+   Add / Edit Job form: numbered paper sections, index-card material slots
+   ========================================================================== */
+.fj-step {
+    display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; margin-right: 0.55rem;
+    border-radius: 50%; font-family: var(--serif); font-size: 0.95rem; font-weight: 600; color: #fff; vertical-align: 0.08em;
+    background: radial-gradient(circle at 35% 30%, #d9545c, #a91c22 60%, #7c1016);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 4px rgba(90, 20, 35, 0.35);
+}
+.fj-sheet { position: relative; }
+.fj-sheet > h2, .fj-sheet > .card-header-row > h2 { display: flex; align-items: center; }
+.fj-sheet .job-line {
+    position: relative;
+    padding: 0.95rem 1.05rem 1.05rem;
+    border-radius: 6px;
+    background:
+        linear-gradient(180deg, transparent 2.55rem, rgba(214, 58, 72, 0.45) 2.55rem, rgba(214, 58, 72, 0.45) calc(2.55rem + 1px), transparent calc(2.55rem + 1px)),
+        var(--grain), linear-gradient(180deg, #fffefb, #fbf5ef);
+    border: 0;
+    box-shadow: 0 0 0 1px rgba(120, 38, 50, 0.12), 0 1px 2px rgba(70, 20, 30, 0.08), 0 10px 18px -14px rgba(90, 20, 35, 0.45);
+}
+.fj-sheet .job-line:nth-of-type(2n) { transform: rotate(0.15deg); }
+.fj-sheet .job-line-head { margin-bottom: 0.85rem; min-height: 1.6rem; }
+.fj-sheet .job-line-title { font-family: var(--hand); font-size: 1.5rem; font-weight: 600; line-height: 1; color: var(--rose-italic); }
+.fj-sheet .job-stock-panel { background-color: rgba(255, 250, 246, 0.8); }
+.fj-sheet .job-area-new.job-new-fields { background: rgba(239, 68, 68, 0.05); border-color: rgba(214, 58, 72, 0.35); }
+textarea.fj-ruled-field {
+    line-height: 32px !important; padding-top: 0 !important; padding-bottom: 0 !important; min-height: calc(32px * 3 + 2px);
+    background-image: linear-gradient(90deg, transparent 2.1rem, rgba(214, 58, 72, 0.4) 2.1rem, rgba(214, 58, 72, 0.4) calc(2.1rem + 1px), transparent calc(2.1rem + 1px)),
+        repeating-linear-gradient(180deg, transparent 0 31px, rgba(120, 150, 200, 0.35) 31px 32px) !important;
+    background-attachment: local !important;
+    padding-left: 2.6rem !important;
+    color: #2b1a1e;
+}
+.fj-submit { box-shadow: var(--paper-shadow-lift) !important; }
+.fj-submit::before {                      /* stitched edge */
+    content: ""; position: absolute; left: 14px; right: 14px; top: 6px; border-top: 1px dashed rgba(120, 38, 50, 0.25); pointer-events: none;
+}
+
+/* ==========================================================================
+   Phones
+   ========================================================================== */
+@media (max-width: 1180px) and (min-width: 721px) {
+    .fj-pad { --fj-gutter: 2.35rem; --fj-margin: 1.5rem; }
+    .fj-pad .legal-pad-body .data-table th:last-child, .fj-pad .legal-pad-body .data-table td:last-child { padding-right: 0.6rem; }
+    .fj-pad .legal-pad-body .data-table th { white-space: normal; line-height: 1.25; padding-top: 0.5rem; padding-bottom: 0.45rem; }
+}
+@media (max-width: 1320px) {
+    .fj-pad-layout { grid-template-columns: minmax(0, 1fr); }
+    .fj-aside { position: static; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 1rem; order: -1; }
+    .fj-aside .sticky-board { grid-template-columns: 1fr 1fr; margin: 0.4rem 0 0; gap: 1rem; }
+}
+@media (max-width: 720px) {
+    .fj-pad { --fj-gutter: 2.05rem; --fj-margin: 1.15rem; }
+    .fj-row { padding-right: 0.8rem; }
+    .fj-hand { font-size: 1.32rem; }
+    .fj-entry-title .fj-hand { font-size: 1.45rem; }
+    .fj-pad .hand-heading, .fj-hand-title { font-size: 1.4rem; }
+    .fj-pad .legal-pad-body .data-table th:last-child, .fj-pad .legal-pad-body .data-table td:last-child { padding-right: 0.8rem; }
+    /* stacked rows: entries on the pad separated by a ruled line */
+    .fj-pad .data-table.gl-stack tbody { gap: 0; }
+    .fj-pad .data-table.gl-stack tbody tr,
+    .fj-pad .data-table.gl-stack tbody tr:nth-child(even),
+    .fj-pad .data-table.gl-stack tbody tr:hover {
+        padding: 0.65rem 0.8rem 0.75rem var(--fj-gutter); border-radius: 0;
+        background: transparent; box-shadow: inset 0 -1px 0 var(--fj-rule);
+    }
+    .fj-pad .legal-pad-body .data-table.gl-stack td,
+    .fj-pad .legal-pad-body .data-table.gl-stack td:first-child {
+        padding: 0 !important; line-height: 1.4; background: none !important; box-shadow: none !important;
+    }
+    .fj-pad .legal-pad-body .data-table.gl-stack tbody tr:hover td { background: none !important; }
+    .fj-pad .data-table.gl-stack td.gl-title { font-weight: 600; }
+    .fj-pad .data-table.gl-stack td.gl-title .fj-hand { font-size: 1.45rem; line-height: 1.2; }
+    .fj-pad .data-table.gl-stack tbody tr.job-row-short { background: rgba(245, 158, 11, 0.10); box-shadow: inset 4px 0 0 #e08a2e, inset 0 -1px 0 var(--fj-rule); }
+    .fj-pad .data-table.gl-stack tbody tr.gjob-line-out,
+    .fj-pad .data-table.gl-stack tbody tr.gjob-line-unlisted,
+    .fj-pad .data-table.gl-stack tbody tr.purchase-row-out { background: rgba(239, 68, 68, 0.085) !important; box-shadow: inset 4px 0 0 #d6404a, inset 0 -1px 0 var(--fj-rule); }
+    .fj-pad .data-table.gl-stack tbody tr.purchase-row-short { background: rgba(245, 158, 11, 0.10) !important; box-shadow: inset 4px 0 0 #e08a2e, inset 0 -1px 0 var(--fj-rule); }
+    .fj-pad .data-table.gl-stack .gl-sub, .fj-pad .data-table.gl-stack .job-mini-line,
+    .fj-pad .data-table.gl-stack .purchase-material-sub, .fj-pad .data-table.gl-stack .purchase-reason-sub,
+    .fj-pad .data-table.gl-stack .purchase-breakdown, .fj-pad .data-table.gl-stack .purchase-qty-note,
+    .fj-pad .data-table.gl-stack .purchase-jobs li { line-height: 1.4; min-height: 0; }
+    .fj-pad .data-table.gl-stack .job-mini-line { padding: 0.12rem 0; }
+    .fj-pad .data-table.gl-stack .job-mini-line .job-dot { margin-top: 0.42em; }
+    .fj-pad .data-table.gl-stack .gjob-stock-line { min-height: 0; margin-top: 0.35rem; }
+    .fj-pad .data-table.gl-stack .table-actions, .fj-pad .data-table.gl-stack td.gjob-actions-cell { padding-top: 0.45rem !important; border-top: 0; }
+    .fj-pad .data-table.gl-stack .btn-sm { min-height: 2.4rem; padding: 0 0.9rem; margin: 0; }
+    .fj-pad .data-table.gl-stack .table-actions { row-gap: 0.4rem; }
+    .fj-pad .data-table.gl-stack tbody tr.purchase-total-row { padding: 0.5rem 0.8rem 0.6rem var(--fj-gutter); background: rgba(214, 58, 72, 0.06) !important; box-shadow: inset 0 3px 0 -1px rgba(214, 58, 72, 0.45); }
+    .fj-pad .data-table.gl-stack tbody tr.purchase-total-row td { border-top: 0 !important; }
+    .fj-pad .job-card-actions { row-gap: 0.4rem; padding-top: 0.4rem; padding-bottom: 0.55rem; background-image: none; box-shadow: inset 0 -1px 0 var(--fj-rule); }
+    .fj-pad .job-card-actions .btn-sm { min-height: 2.4rem; margin: 0; padding: 0 0.9rem; }
+    .fj-pad .job-alert-list li, .fj-pad .job-alert-title, .fj-pad .job-now-note { line-height: 1.45; }
+    .fj-pad .job-alert, .fj-pad .job-now-note { padding-top: 0.45rem; padding-bottom: 0.5rem; background-image: none; }
+    .fj-aside { grid-template-columns: minmax(0, 1fr); }
+    .fj-ring-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 0.25rem 1rem; text-align: left; }
+    .fj-ring-card .stat-label { grid-column: 1 / -1; margin-bottom: 0.15rem; }
+    .fj-ring { width: 104px; height: 104px; margin: 0; }
+    .fj-ring-center strong { font-size: 1.6rem; }
+    .fj-ring-legend { flex-direction: column; justify-content: flex-start; gap: 0.35rem; }
+    .fj-aside .sticky-board { grid-template-columns: 1fr 1fr; gap: 0.85rem; }
+    .fj-aside .sticky-note { min-height: 0; padding: 0.95rem 0.8rem 0.8rem; }
+    .fj-cork { padding: 0.9rem 0.75rem 1.1rem; border-width: 8px; gap: 1.1rem; }
+    .fj-folder { padding: 1.15rem 1rem 1rem; }
+    .fj-sheet .job-line:nth-of-type(2n) { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .fj-ring-value { transition: none; } }
+@media print { .fj-pad .legal-pad-body::before { display: none; } }
+</style>

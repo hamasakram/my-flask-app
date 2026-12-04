@@ -32,6 +32,25 @@
     {% if low_rows %}<span class="chip chip-red">{{ low_rows|length }} low</span>{% endif %}
 </form>
 
+{%- if low_rows %}
+<div class="sticky-board rf-low-board" aria-label="Running low">
+    {%- for item in low_rows[:4] %}
+    <div class="sticky-note sticky-note--{{ loop.cycle('peach', 'rose', 'cream', 'blush') }}">
+        <span class="note-label">Running low · {{ item.company.name }}</span>
+        <strong class="note-hand">{{ item.item.display_name }}</strong>
+        <span class="rf-note-fig"><strong>{{ "%.1f"|format(item.current) }}</strong> left · low at {{ item.threshold }}</span>
+    </div>
+    {%- endfor %}
+    {%- if low_rows|length > 4 %}
+    <div class="sticky-note sticky-note--cream">
+        <span class="note-label">And more</span>
+        <strong class="note-hand">More running low</strong>
+        <span class="rf-note-fig"><strong>{{ low_rows|length - 4 }}</strong> more marked LOW below</span>
+    </div>
+    {%- endif %}
+</div>
+{%- endif %}
+
 <div class="card">
     <div class="table-scroll gk-table">
     <table class="data-table">

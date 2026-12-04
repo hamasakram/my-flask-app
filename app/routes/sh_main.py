@@ -252,10 +252,14 @@ def suppliers():
         flash(f"Supplier '{name}' added.", "success")
         return redirect(url_for("sh_main.suppliers"))
 
+    from app.services.sh_party_folders import supplier_folders
+
     companies = ShSupplierCompany.query.order_by(ShSupplierCompany.name).all()
     return render_template(
         "sh_traders/suppliers.html",
         companies=companies,
+        folders=supplier_folders(companies),
+        ledger_bank=get_ledger_bank(),
         banks=get_all_banks(),
         current_bank=get_current_sh_bank(),
     )
@@ -289,10 +293,14 @@ def clients():
         flash(f"Client '{name}' added.", "success")
         return redirect(url_for("sh_main.clients"))
 
+    from app.services.sh_party_folders import client_folders
+
     companies = ShClientCompany.query.order_by(ShClientCompany.name).all()
     return render_template(
         "sh_traders/clients.html",
         companies=companies,
+        folders=client_folders(companies),
+        ledger_bank=get_ledger_bank(),
         banks=get_all_banks(),
         current_bank=get_current_sh_bank(),
     )

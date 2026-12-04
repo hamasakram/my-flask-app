@@ -58,9 +58,10 @@
 </div>
 
 {% if preview %}
-<div class="card">
+<div class="card ledger-book">
     <div class="ledger-report-header">
         <div>
+        <span class="lb-kicker">Client account · complete</span>
         <h2>LEDGER REPORT — {{ preview.client.name }}</h2>
         <p class="field-note">
             {% if preview.date_from and preview.date_to %}

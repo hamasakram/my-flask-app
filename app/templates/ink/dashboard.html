@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "ink/_used_macros.html" import num, cans_text, icon, search_box, stock_status, status_tag, company_color %}
+{% import "shared/_folio_dash.html" as fd with context %}
 {% block title %}Ink Dashboard - RN COLOUR{% endblock %}
 
 {% macro activity_row(txn, show_date=false) %}
@@ -49,14 +50,46 @@
 {% set companies = ns.companies|sort(attribute='cans', reverse=true) %}
 {% set alerts = ns.alerts|sort(attribute='cans') %}
 
-<div class="ih-page used-page">
+{{ fd.styles() }}
+<div class="ih-page used-page fd-dash">
 
-<header class="ih-header">
-    <div>
-        <h1>Ink Dashboard</h1>
-        <p>{{ today.strftime('%A, %d %B %Y') }} — Ink Hall Stock, today's Cans In / Cans Out and used ink at a glance.</p>
-    </div>
-</header>
+{{ fd.head('Ink Dashboard', today.strftime('%A, %d %B %Y') ~ " — Ink Hall Stock, today's Cans In / Cans Out and used ink at a glance.", 'ink') }}
+
+{# ---- notes: reminders drawn from the figures above (read-only) ---- #}
+{% call fd.board('Ink notes') %}
+    {% if alerts %}
+        {% set first = alerts[0]['item'] %}
+        {{ fd.note('blush', 'To reorder',
+                   alerts|length ~ ' ink' ~ ('' if alerts|length == 1 else 's') ~ ' low / out',
+                   'lowest: ' ~ ((first.ink.color_code ~ ' ') if first.ink.color_code else '') ~ first.ink.name ~ ' — ' ~ cans_text(first.current_cans),
+                   url_for('inventory.current_stock') if can_browse else None, 'Check stock', 'bad') }}
+    {% else %}
+        {{ fd.note('blush', 'To reorder', 'All inks stocked', 'nothing needs ordering today',
+                   url_for('inventory.current_stock') if can_browse else None, 'Check stock', 'good') }}
+    {% endif %}
+    {% if companies %}
+        {% set top = companies|sort(attribute='kg', reverse=true)|first %}
+        {{ fd.note('cream', 'Most stock with', top.name ~ ' · ' ~ num(top.kg) ~ ' kg',
+                   cans_text(top.cans) ~ ' · ' ~ top['items']|length ~ ' ink' ~ ('' if top['items']|length == 1 else 's') ~ ' of ' ~ num(stats.total_weight) ~ ' kg in the hall',
+                   url_for('inventory.current_stock') if can_browse else None, 'Ink Hall Stock') }}
+    {% else %}
+        {{ fd.note('cream', 'Ink Hall Stock', 'No inks yet', 'add inks to start the hall stock',
+                   url_for('inventory.inks_list') if can_edit else None, 'Add inks') }}
+    {% endif %}
+    {{ fd.note('mint', 'Today · ' ~ today.strftime('%d %b'),
+               num(stats.cans_in_today) ~ ' in · ' ~ num(stats.used_today) ~ ' out',
+               (num(ns.in_kg) ~ ' kg in · ' ~ num(ns.out_kg) ~ ' kg out') if today_txns else 'nothing recorded yet today',
+               url_for('ink_reports.daily_report') if can_browse else None, 'Daily Report') }}
+    {% if stats.recent_transactions %}
+        {% set last = stats.recent_transactions[0] %}
+        {{ fd.note('lilac', 'Last entry · ' ~ last.transaction_date.strftime('%d %b'),
+                   last.transaction_type ~ ' · ' ~ cans_text(last.quantity),
+                   ((last.ink_type.color_code ~ ' ') if last.ink_type.color_code else '') ~ last.ink_type.name ~ ' · ' ~ last.ink_type.ink_company) }}
+    {% else %}
+        {{ fd.note('lilac', 'Used ink', num(used_ink_kg) ~ ' kg in use', used_ink_count ~ ' ink' ~ ('' if used_ink_count == 1 else 's') ~ ' opened',
+                   url_for('inventory.used_inks_stock') if can_browse else None, 'Used Inks') }}
+    {% endif %}
+{% endcall %}
 
 {% if can_browse %}
 <nav class="used-qas" aria-label="Quick actions">

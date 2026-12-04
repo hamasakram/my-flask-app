@@ -294,3 +294,111 @@
     .ih-group-head { background: #f8f6f8; }
 }
 </style>
+{#- Rose Folio (skeuomorphic layer, see static/css/folio.css): the stock pages as paper instruments.
+    Not on the module dashboards (they have their own layout) or the Job/SH pages that share these partials. -#}
+{%- if not ((request.endpoint or '').endswith('dashboard') or request.blueprint in ('jobs', 'sh_main')) %}
+<style>
+.ih-page { --ih-navy: #3a1018; --ih-line: rgba(178, 30, 34, 0.10); --ih-line-strong: rgba(120, 38, 50, 0.17);
+    --ih-pill-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.15), 0 2px 5px -3px rgba(70, 20, 30, 0.35);
+    --rf-paper-raised: var(--grain), linear-gradient(180deg, #fffdfb 0%, #f3e9e4 100%);
+    --rf-focus: rgba(178, 30, 34, 0.45); }
+.ih-btn:focus-visible, .ih-chip:focus-visible, .ih-fam:focus-visible, .ih-pick:focus-visible, .ih-act:focus-visible, .ih-close:focus-visible, .ih-roll-x:focus-visible, .ih-link:focus-visible, .ih-more:focus-visible { outline-color: var(--rf-focus); }
+
+/* Header: serif title, enamel + raised-paper buttons */
+.ih-header h1 { font-family: var(--serif); font-weight: 600; font-size: 2.05rem; letter-spacing: -0.015em; }
+.ih-btn { border-radius: 12px; }
+.ih-btn:active { transform: translateY(1px); }
+.ih-btn-primary { border: 1px solid #7c1016; background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 48%), linear-gradient(180deg, #cf3a42 0%, #a91c22 58%, #8b1318 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.40), inset 0 -2px 0 rgba(60, 0, 8, 0.20), 0 1px 1px rgba(60, 0, 8, 0.25), 0 6px 14px -6px rgba(140, 18, 28, 0.65); text-shadow: 0 -1px 0 rgba(60, 0, 8, 0.35); }
+.ih-btn-quiet { color: var(--ink); background: var(--rf-paper-raised); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.16), 0 1px 0 rgba(120, 38, 50, 0.10), 0 3px 8px -5px rgba(70, 20, 30, 0.35); }
+.ih-btn-quiet:hover { color: var(--ink); background: var(--grain), linear-gradient(180deg, #fff 0%, #f6ede9 100%); }
+
+/* Summary = an instrument panel: brass screws, engraved label, serif read-out, a debossed gauge */
+.ih-page .ih-summary { padding: 1.3rem 1.6rem 1.2rem; }
+.ih-summary::before, .ih-summary::after { content: ""; position: absolute; top: 11px; width: 9px; height: 9px; border-radius: 50%; pointer-events: none;
+    background: linear-gradient(135deg, transparent 42%, rgba(70, 40, 35, 0.55) 42% 58%, transparent 58%), radial-gradient(circle at 35% 30%, #fff 0%, #d9c9c3 45%, #8a7670 100%);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 0 rgba(255, 255, 255, 0.9); }
+.ih-summary::before { left: 11px; }
+.ih-summary::after { right: 11px; }
+.ih-total-label { font-size: 0.64rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(76, 18, 28, 0.58); margin-bottom: 0.25rem; }
+.ih-total-main { font-family: var(--serif); font-weight: 600; font-size: 2.6rem; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.ih-total-main small { font-family: var(--font, inherit); font-size: 0.95rem; color: var(--ink-soft); }
+.ih-total-sub strong { font-family: var(--serif); font-weight: 600; font-size: 1.35rem; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.ih-bar { height: 14px; padding: 3px; gap: 0; background: var(--grain), #efe2dc; box-shadow: var(--deboss); }
+.ih-bar span { border-radius: 999px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.15); }
+.ih-bar span + span { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.15), -2px 0 0 #efe2dc; }
+
+/* Family / company tiles: raised paper cards; pressed = pushed into the panel */
+.ih-fams { gap: 0.6rem; }
+.ih-fam { border-radius: 10px; background: var(--rf-paper-raised); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.13), 0 1px 0 rgba(120, 38, 50, 0.08), 0 6px 12px -8px rgba(70, 20, 30, 0.40); transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease; }
+.ih-fam:hover { background: var(--grain), linear-gradient(180deg, #fff 0%, #f7efeb 100%); transform: translateY(-2px); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(120, 38, 50, 0.15), 0 2px 2px rgba(70, 20, 30, 0.08), 0 12px 18px -10px rgba(70, 20, 30, 0.45); }
+.ih-fam:active { transform: translateY(1px); }
+.ih-fam[aria-pressed="true"] { transform: none; background: var(--grain), #f4e6e1; box-shadow: var(--deboss), inset 0 0 0 1.5px rgba(178, 30, 34, 0.55); }
+.ih-fam-kg { font-family: var(--serif); font-weight: 600; font-size: 1.08rem; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+
+/* Search + filter chips: a paper strip with raised chips */
+.ih-toolbar { border-radius: 16px; }
+.ih-chip { background: var(--rf-paper-raised); }
+.ih-chip:hover { background: var(--grain), linear-gradient(180deg, #fff 0%, #f6eeea 100%); }
+
+/* Stock rows: ruled ledger paper under a printed column strip */
+.ih-page .ih-group-head { background: var(--grain), linear-gradient(180deg, #fcf3ef 0%, #f3e4de 100%); border-bottom: 3px double rgba(178, 30, 34, 0.26); box-shadow: 0 6px 12px -10px rgba(70, 20, 30, 0.40); }
+.ih-group-head h3 { font-family: var(--serif); font-weight: 600; font-size: 1.1rem; letter-spacing: -0.01em; color: var(--ink); }
+.ih-group-figs strong { font-family: var(--serif); font-weight: 600; font-size: 0.95rem; }
+.ih-row:hover { background: rgba(255, 236, 236, 0.5); }
+.ih-row.ih-open { background: rgba(255, 240, 238, 0.7); }
+.ih-size-mm, .ih-kg strong { font-family: var(--serif); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
+.ih-size-mm small { font-family: var(--font, inherit); }
+.ih-micron { color: #5b3a40; background: rgba(120, 38, 50, 0.07); box-shadow: inset 0 0 0 1px rgba(120, 38, 50, 0.17); }
+.ih-roll { background: #fffaf7; }
+.ih-roll::before { border-color: #b98d93; }
+.ih-act { background: var(--rf-paper-raised); }
+.ih-act:hover { background: var(--grain), linear-gradient(180deg, #fff 0%, #f6eeea 100%); }
+.ih-act-go { color: #8f1a24; background: var(--grain), linear-gradient(180deg, #fff6f4 0%, #f8e2df 100%); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(178, 30, 34, 0.28), 0 2px 5px -3px rgba(140, 18, 28, 0.45); }
+.ih-act-go:hover { color: #7c1016; background: var(--grain), linear-gradient(180deg, #fff 0%, #f5d9d5 100%); }
+.ih-act-del { background: transparent; }
+.ih-link { color: var(--rose-italic); }
+
+/* Add / transfer panels: a sheet clipped to the desk (brass clip), debossed fields */
+.ih-page .ih-panel { margin-top: 0.9rem; }
+.ih-panel::before { content: ""; position: absolute; top: -9px; left: 50%; width: 92px; height: 18px; margin-left: -46px; border-radius: 6px 6px 9px 9px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, var(--brass-1), var(--brass-2) 60%, var(--brass-3));
+    box-shadow: inset 0 -1px 0 rgba(80, 50, 10, 0.35), 0 2px 4px rgba(70, 40, 10, 0.35); }
+.ih-builder { border: 0; background: var(--grain), #fbf3ef; box-shadow: var(--deboss); }
+.ih-item-card { background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 40%), var(--grain), var(--note-cream); box-shadow: 0 1px 1px rgba(70, 20, 30, 0.10), 0 8px 14px -10px rgba(70, 20, 30, 0.45); border-radius: 3px 3px 12px 3px; }
+.ih-item-avail strong { font-family: var(--serif); font-weight: 600; color: var(--ink); }
+.ih-pick { background: var(--rf-paper-raised); }
+.ih-pick::before { border-color: #c4a2a7; }
+.ih-pick[aria-pressed="true"] { color: #7c1016; background: #fbeceb; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 0 2px #a8263b; }
+.ih-pick[aria-pressed="true"]::before { border-color: #a8263b; background: #a8263b; }
+.ih-pick-sum strong { color: #7c1016; }
+.ih-form input.ih-auto-soft { background-color: #fbf1df !important; color: #5c3d0e; }
+.ih-auto-note { color: #7a5312; }
+
+/* "Waiting for jobs": a cream note with an amber rule */
+.ih-page .ih-wait { background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 35%), var(--grain), #fbf0d3 !important; }
+.ih-wait-list { background: rgba(255, 252, 244, 0.7); }
+
+/* Machine Hall + Purchases: enamel / brass badges instead of blue, the hall picker as a debossed tray */
+.mh-page .mh-panel-icon, .pu-page .pu-panel-icon { border-radius: 12px; }
+.mh-page .mh-icon-use { color: #4a2e0c; background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, var(--brass-1), var(--brass-2) 65%, var(--brass-3)); box-shadow: inset 0 -1px 0 rgba(80, 50, 10, 0.3), 0 0 0 1px rgba(120, 80, 20, 0.4), 0 6px 12px -6px rgba(70, 40, 10, 0.5); }
+.mh-page .mh-icon-add { background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, var(--leather-1), var(--leather-2)); box-shadow: inset 0 1px 0 rgba(255, 214, 200, 0.25), 0 0 0 1px rgba(35, 5, 11, 0.5), 0 6px 12px -6px rgba(60, 10, 20, 0.55); }
+.mh-page .mh-hint:not(:empty) { color: #5c3d0e; background: var(--grain), var(--note-cream); box-shadow: 0 0 0 1px rgba(150, 100, 30, 0.22); }
+.mh-page .mh-list-head h2, .pu-page .pu-hist-head h2 { font-family: var(--serif); font-weight: 600; }
+.pu-page .pu-seg { background: var(--grain), #f1e5e0; box-shadow: var(--deboss); border-radius: 16px; }
+.pu-page .pu-seg-opt { border-radius: 12px; }
+.pu-page .pu-seg-opt:has(input:checked) { background: var(--grain), linear-gradient(180deg, #fffdfb, #f6ede9); box-shadow: inset 0 1px 0 #fff, 0 0 0 2px var(--pu-c), 0 6px 14px -8px rgba(70, 20, 30, 0.45); }
+.pu-page .pu-seg-opt:has(input:focus-visible) { outline-color: rgba(178, 30, 34, 0.45); }
+.pu-page .pu-custom { background: rgba(255, 250, 247, 0.7); box-shadow: var(--deboss); }
+.pu-page .pu-active a { color: var(--rose-italic); }
+
+@media (max-width: 760px) {
+    .ih-header h1 { font-size: 1.7rem; }
+    .ih-page .ih-summary { padding: 1.4rem 1rem 1rem; }
+    .ih-summary::before, .ih-summary::after { top: 8px; }
+    .ih-summary::before { left: 8px; }
+    .ih-summary::after { right: 8px; }
+    .ih-total-main { font-size: 2.15rem; }
+}
+@media (prefers-reduced-motion: reduce) { .ih-fam:hover { transform: none; } }
+</style>
+{%- endif %}

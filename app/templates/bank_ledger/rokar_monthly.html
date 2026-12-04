@@ -253,12 +253,39 @@
 .rk-body .gk-table { margin-top: 0.75rem; }
 .rk-foot { display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
 .rk-back { margin: 0.5rem 0 1rem; }
+.rk-back a { color: var(--rose-italic, #a8263b); font-weight: 600; }
 @media (max-width: 860px) {
     .rk-sum { padding: 0.85rem 0.9rem; }
     .rk-totals { margin-left: 0; width: 100%; padding-left: 2.35rem; }
     .rk-body { padding: 0 0.75rem 0.85rem; }
 }
 @media print { .rk-tools, .rk-foot, .rk-back { display: none !important; } .rk-sec > .rk-body { display: block !important; } }
+
+/* Rose Folio: each section is a ledger sheet with a paper index tab (its entry count) and a brass knob */
+.rk-sec { overflow: visible; margin-top: 1.55rem; border-top-left-radius: 4px; }
+.rk-sec + .rk-sec { margin-top: 1.45rem; }
+.rk-sum { border-radius: 4px 18px 0 0; }
+.rk-sec:not([open]) > .rk-sum { border-radius: 4px 18px 18px 18px; }
+.rk-sum:hover { background: rgba(255, 240, 236, 0.55); }
+.rk-sum:focus-visible { outline-color: rgba(178, 30, 34, 0.55); }
+.rk-sec > .rk-sum .rk-count {
+    position: absolute; left: 0; top: -1.3rem; z-index: 1;
+    height: 1.35rem; padding: 0.16rem 0.85rem 0; border-radius: 8px 12px 0 0;
+    font-size: 0.64rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.2;
+    color: rgba(76, 18, 28, 0.72); background: linear-gradient(180deg, #fffdfb, #fffaf7);
+    box-shadow: 0 -1px 0 rgba(120, 38, 50, 0.14), -1px 0 0 rgba(120, 38, 50, 0.11), 1px 0 0 rgba(120, 38, 50, 0.11);
+}
+.rk-sec[open] > .rk-sum .rk-count { color: #7c1016; background: linear-gradient(180deg, #fbe6e6, #fffaf7); }
+.rk-empty > .rk-sum .rk-count { color: rgba(76, 18, 28, 0.45); }
+.rk-chev {
+    color: #4a2e0c; border: 0;
+    background: radial-gradient(circle at 35% 28%, #fff7df 0%, var(--brass-1) 38%, var(--brass-2) 78%, var(--brass-3) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -2px 2px rgba(90, 55, 10, 0.22), 0 0 0 1px rgba(120, 80, 20, 0.45), 0 3px 6px -2px rgba(70, 40, 10, 0.45);
+}
+.rk-title { font-family: var(--serif); font-weight: 600; font-size: 1.12rem; letter-spacing: -0.01em; }
+.rk-sec[open] > .rk-body { border-top: 3px double rgba(178, 30, 34, 0.24); }
+.rk-hint { font-family: var(--hand); font-size: 1.2rem; color: var(--ink-soft); }
+@media print { .rk-sec > .rk-sum .rk-count { position: static; box-shadow: none; } }
 </style>
 <script>
 (function () {
