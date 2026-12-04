@@ -24,7 +24,7 @@
     <small class="field-note">Sold Total − Purchase Total</small>
 </div>
 
-<div class="form-group full-width"><h3>Extra Charges</h3></div>
+<div class="form-group full-width" id="extra-charges"><h3>Extra Charges</h3></div>
 <div class="form-group full-width pl-charges">
     <small class="field-note pl-charges-note">Charges that come after the profit is worked out (freight, labour, commission…). They are taken off the profit. Leave empty if there are none.</small>
     <div class="pl-charge-list" data-charge-list>
@@ -69,6 +69,13 @@ input#gross_display.is-profit { color: var(--tint-green-text); }
 .pl-charges-cell .pl-minus { color: var(--tint-amber-text, #8a5a00); font-weight: 650; }
 .pl-charge-labels { display: block; max-width: 14rem; margin-left: auto; white-space: normal; font-size: 0.74rem; color: var(--muted); line-height: 1.3; }
 .pl-final-cell { font-weight: 700; }
+.pl-col-edit { width: 1%; white-space: nowrap; }
+a.pl-add-charges { font-size: 0.8rem; font-weight: 650; white-space: nowrap; color: var(--rose-italic, #a8263b); text-decoration: underline; text-decoration-color: rgba(168, 38, 59, 0.35); text-underline-offset: 2px; }
+a.pl-add-charges:hover { text-decoration-color: currentColor; }
+#extra-charges { scroll-margin-top: 6rem; }
+.pl-charges.is-flash .pl-charge-row { animation: pl-flash 1.6s ease-out 1; }
+@keyframes pl-flash { 0%, 30% { box-shadow: inset 3px 0 0 rgba(186, 38, 56, 0.6), 0 0 0 3px rgba(168, 38, 59, 0.28); } 100% { } }
+@media (prefers-reduced-motion: reduce) { .pl-charges.is-flash .pl-charge-row { animation: none; } }
 input#charges_display { font-weight: 750; font-size: 1.02rem; color: var(--tint-amber-text, #8a5a00); }
 @media (max-width: 860px) {
     .invoice-line-row.form-grid.pl-charge-row { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); }
@@ -152,6 +159,18 @@ input#charges_display { font-weight: 750; font-size: 1.02rem; color: var(--tint-
     form.addEventListener('input', update);
     syncRemoveButtons();
     update();
+
+    // Opened from "+ Add charges" on the records list: go straight to the charges.
+    if (location.hash === '#extra-charges') {
+        const box = form.querySelector('.pl-charges');
+        const empty = Array.from(list.querySelectorAll('input[name="charge_label"]')).find((i) => !i.value) ||
+            list.querySelector('input[name="charge_label"]');
+        setTimeout(function () {
+            document.getElementById('extra-charges')?.scrollIntoView({ block: 'start' });
+            box?.classList.add('is-flash');
+            empty?.focus({ preventScroll: true });
+        }, 350);
+    }
 })();
 </script>
 {% endmacro %}
