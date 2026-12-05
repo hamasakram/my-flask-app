@@ -53,6 +53,17 @@
         <input type="text" id="loss_display" readonly class="readonly-field text-danger" value="0.00">
     </div>
 </div>
+
+<div class="form-group full-width pl-split" data-dt-split hidden>
+    <h3>Profit Share <span class="pl-split-tag">DT</span></h3>
+    <small class="field-note">Hamas gets 30% of the final profit. The other 70% is shared by T (66.67%) and D (33.33%).</small>
+    <div class="pl-split-grid">
+        <div class="pl-split-item"><span class="pl-split-who">Hamas</span><span class="pl-split-pct">30% of profit</span><output data-share="hamas">0.00</output></div>
+        <div class="pl-split-item"><span class="pl-split-who">T</span><span class="pl-split-pct">66.67% of remaining 70%</span><output data-share="t">0.00</output></div>
+        <div class="pl-split-item"><span class="pl-split-who">D</span><span class="pl-split-pct">33.33% of remaining 70%</span><output data-share="d">0.00</output></div>
+    </div>
+    <small class="field-note pl-split-none" data-split-none hidden>No profit to share on this record.</small>
+</div>
 {% endmacro %}
 
 {% macro charges_styles() %}
@@ -77,7 +88,35 @@ a.pl-add-charges:hover { text-decoration-color: currentColor; }
 @keyframes pl-flash { 0%, 30% { box-shadow: inset 3px 0 0 rgba(186, 38, 56, 0.6), 0 0 0 3px rgba(168, 38, 59, 0.28); } 100% { } }
 @media (prefers-reduced-motion: reduce) { .pl-charges.is-flash .pl-charge-row { animation: none; } }
 input#charges_display { font-weight: 750; font-size: 1.02rem; color: var(--tint-amber-text, #8a5a00); }
+/* DT profit share — form box */
+.pl-split[hidden], .pl-split [hidden] { display: none !important; }
+.pl-split { gap: 0.5rem; }
+.pl-split h3 { display: flex; align-items: center; gap: 0.5rem; }
+.pl-split-tag { font-family: inherit; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.06em; padding: 0.12rem 0.5rem; border-radius: 999px; background: var(--tint-blue); color: var(--tint-blue-text); box-shadow: inset 0 0 0 1px var(--tint-blue-border); }
+.pl-split-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; }
+.pl-split-item { display: grid; gap: 0.15rem; padding: 0.75rem 0.9rem; border-radius: 12px; background: var(--paper, #fffaf7); box-shadow: inset 0 0 0 1px rgba(122, 32, 48, 0.14), 0 1px 0 rgba(255, 255, 255, 0.7); }
+.pl-split-who { font-weight: 750; font-size: 1rem; color: var(--ink, #2a1519); }
+.pl-split-pct { font-size: 0.78rem; color: var(--muted); }
+.pl-split-item output { font-family: var(--serif, inherit); font-size: 1.35rem; font-weight: 600; color: var(--tint-green-text); font-variant-numeric: tabular-nums; }
+.pl-split.is-empty .pl-split-item output { color: var(--muted); }
+/* records table + cards */
+.pl-broker-cell { white-space: nowrap; }
+.pl-move-form { display: block; margin-top: 0.35rem; }
+.pl-share-cell { min-width: 11rem; }
+.pl-share { display: flex; justify-content: space-between; gap: 0.75rem; white-space: nowrap; line-height: 1.45; }
+.pl-share-who { color: var(--muted); font-size: 0.8rem; font-weight: 650; }
+.pl-share-who em, .pl-share-kv em { font-style: normal; font-weight: 500; opacity: 0.85; }
+.pl-share-amt { font-weight: 650; color: var(--tint-green-text); }
+.pl-share-none { color: var(--muted); }
+.pl-share-kv { margin-top: 0.55rem; padding-top: 0.5rem; border-top: 1px dashed rgba(122, 32, 48, 0.22); }
+.pl-share-kv .pl-share-kv-title dt { font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.72rem; }
+.pl-move-all { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.pl-move-all > div { flex: 1 1 28rem; }
 @media (max-width: 860px) {
+    .pl-split-grid { grid-template-columns: 1fr; }
+    .pl-split-item { grid-template-columns: 1fr auto; align-items: center; }
+    .pl-split-item .pl-split-pct { grid-column: 1; grid-row: 2; }
+    .pl-split-item output { grid-column: 2; grid-row: 1 / span 2; }
     .invoice-line-row.form-grid.pl-charge-row { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); }
     .invoice-line-row.form-grid.pl-charge-row > .form-group:last-child { grid-column: 1 / -1; }
     .pl-charge-remove .btn { min-height: 2.2rem; width: 100%; }
@@ -126,7 +165,32 @@ input#charges_display { font-weight: 750; font-size: 1.02rem; color: var(--tint-
         out.charges.value = charges ? '−' + fmt(charges) : '0.00';
         out.profit.value = final >= 0 ? fmt(final) : '0.00';
         out.loss.value = final < 0 ? fmt(Math.abs(final)) : '0.00';
+        updateSplit(final);
     }
+
+    // DT: Hamas 30% of the final profit; T and D share the other 70% as 2 : 1.
+    // Same rounding as the server (last share takes the remainder).
+    const split = form.querySelector('[data-dt-split]');
+    const broker = document.getElementById('broker');
+    const round2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
+    function updateSplit(final) {
+        if (!split) return;
+        const isDT = broker && broker.value === 'dt';
+        split.hidden = !isDT;
+        if (!isDT) return;
+        const profit = round2(Math.max(final, 0));
+        const hamas = round2(profit * 0.30);
+        const rest = round2(profit - hamas);
+        const t = round2(rest * 2 / 3);
+        const d = round2(rest - t);
+        split.querySelector('[data-share="hamas"]').value = fmt(hamas);
+        split.querySelector('[data-share="t"]').value = fmt(t);
+        split.querySelector('[data-share="d"]').value = fmt(d);
+        split.classList.toggle('is-empty', profit <= 0);
+        const none = split.querySelector('[data-split-none]');
+        if (none) none.hidden = profit > 0;
+    }
+    broker?.addEventListener('change', update);
 
     function syncRemoveButtons() {
         const rows = list.querySelectorAll('[data-charge-row]');

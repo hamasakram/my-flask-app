@@ -92,6 +92,7 @@ MODULE_PDF_FIELDS = {
         ("profit", "Final Profit"),
         ("loss", "Loss"),
         ("broker", "Broker"),
+        ("shares", "Profit Share (DT)"),
         ("notes", "Notes"),
     ],
 }

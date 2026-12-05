@@ -58,6 +58,7 @@
         <span class="stat-label">{{ bucket.label }}</span>
         <span class="stat-value"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(bucket.profit - bucket.loss) }}</span>
         <small class="field-note">{{ bucket.count }} record(s)</small>
+        {% if bucket.shares %}<small class="field-note">{% for sh in bucket.shares %}{{ sh.name }} ₨{{ "{:,.0f}".format(sh.amount) }}{% if not loop.last %} · {% endif %}{% endfor %}</small>{% endif %}
     </div>
     {% endfor %}
 </div>
@@ -102,7 +103,10 @@
                 <td class="num text-success">{% if stats.latest_record.profit_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(stats.latest_record.profit_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 <td class="num text-danger">{% if stats.latest_record.loss_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(stats.latest_record.loss_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 {% endif %}
-                <td><span class="chip {{ 'chip-blue' if stats.latest_record.broker == 'hamas' else 'chip-violet' }}">{{ stats.latest_record.broker_label }}</span></td>
+                <td><span class="chip {{ stats.latest_record.broker_chip }}">{{ stats.latest_record.broker_label }}</span>
+                    {% if current_user.can_view_sensitive() and stats.latest_record.profit_shares %}
+                    <small class="field-note" style="display:block;margin-top:0.3rem;white-space:nowrap;">{% for sh in stats.latest_record.profit_shares %}{{ sh.name }} ₨{{ "{:,.2f}".format(sh.amount) }}{% if not loop.last %} · {% endif %}{% endfor %}</small>
+                    {% endif %}</td>
             </tr>
         </tbody>
     </table>
@@ -132,7 +136,7 @@
                 <td class="num text-success">{% if r.profit_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.profit_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 <td class="num text-danger">{% if r.loss_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.loss_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 {% endif %}
-                <td><span class="chip {{ 'chip-blue' if r.broker == 'hamas' else 'chip-violet' }}">{{ r.broker_label }}</span></td>
+                <td><span class="chip {{ r.broker_chip }}">{{ r.broker_label }}</span></td>
             </tr>
             {% else %}
             <tr><td colspan="{{ 5 if current_user.can_view_sensitive() else 3 }}" class="empty">No records yet</td></tr>

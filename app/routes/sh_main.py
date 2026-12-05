@@ -440,16 +440,57 @@ def profit_loss():
         return redirect(url_for("sh_main.profit_loss"))
 
     records = scoped_records_query().all()
-    from app.services.sh_profit_loss import get_broker_summaries
+    from app.services.sh_profit_loss import (
+        broker_choices,
+        get_broker_summaries,
+        old_broker_records,
+    )
 
     return render_template(
         "sh_traders/profit_loss.html",
         records=records,
         broker_summaries=get_broker_summaries(records),
-        brokers=ShProfitLossRecord.BROKER_LABELS,
+        brokers=broker_choices(),
+        old_broker_count=len(old_broker_records(records)),
         banks=get_all_banks(),
         current_bank=get_current_sh_bank(),
     )
+
+
+@sh_main_bp.route("/profit-loss/move-to-dt", methods=["POST"])
+@login_required
+def profit_loss_move_to_dt():
+    """Move old "Hamas Broker" records to DT — one record (record_id) or all of them."""
+    require_edit_access()
+    from app.services.sh_profit_loss import old_broker_records
+
+    record_id = request.form.get("record_id", type=int)
+    if record_id:
+        record = ShProfitLossRecord.query.get_or_404(record_id)
+        if record.broker != ShProfitLossRecord.BROKER_HAMAS:
+            flash("That record is not under Hamas Broker.", "warning")
+            return redirect(url_for("sh_main.profit_loss"))
+        records = [record]
+    else:
+        records = old_broker_records(scoped_records_query().all())
+
+    for record in records:
+        record.broker = ShProfitLossRecord.BROKER_DT
+        log_audit(
+            current_user.id,
+            "UPDATE",
+            "ShProfitLossRecord",
+            record.id,
+            f"SH P/L #{record.id}: broker Hamas Broker -> DT",
+        )
+    db.session.commit()
+    if len(records) == 1:
+        flash(f"{records[0].material_name} moved to DT — profit share worked out.", "success")
+    elif records:
+        flash(f"{len(records)} records moved to DT — profit shares worked out.", "success")
+    else:
+        flash("No Hamas Broker records left to move.", "warning")
+    return redirect(url_for("sh_main.profit_loss"))
 
 
 @sh_main_bp.route("/profit-loss/pdf")

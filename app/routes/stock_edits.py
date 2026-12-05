@@ -69,7 +69,7 @@ from app.services.sh_sale_invoice import (
     save_invoice_lines,
 )
 from app.services.sh_traders import calculate_total_amount
-from app.services.sh_profit_loss import apply_record_fields, build_record_from_form
+from app.services.sh_profit_loss import apply_record_fields, broker_choices, build_record_from_form
 from app.services.sh_investor_stock import (
     apply_payment_fields,
     apply_purchase_fields,
@@ -1339,7 +1339,7 @@ def edit_sh_profit_loss(record_id):
     if request.method == "POST":
         require_edit_access()
         try:
-            data = build_record_from_form(request.form)
+            data = build_record_from_form(request.form, current_broker=record.broker)
         except ValueError as exc:
             flash(str(exc), "danger")
             return redirect(url_for("stock_edits.edit_sh_profit_loss", record_id=record_id))
@@ -1359,7 +1359,7 @@ def edit_sh_profit_loss(record_id):
     return render_template(
         "sh_traders/edit_profit_loss.html",
         record=record,
-        brokers=ShProfitLossRecord.BROKER_LABELS,
+        brokers=broker_choices(record.broker),
         cancel_url=url_for("sh_main.profit_loss"),
     )
 

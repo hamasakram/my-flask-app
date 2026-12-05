@@ -65,6 +65,14 @@ def _charges_cell(record) -> str:
     return f"<b>{_money(record.charges_total)}</b><br/><font color='#6B7280'>{parts}</font>"
 
 
+def _broker_cell(record) -> str:
+    shares = record.profit_shares
+    if not shares:
+        return _esc(record.broker_label)
+    lines = "<br/>".join(f"{_esc(x['name'])} {_money(x['amount'])}" for x in shares)
+    return f"{_esc(record.broker_label)}<br/><font color='#6B7280' size='6.5'>{lines}</font>"
+
+
 def generate_profit_loss_record_pdf(record: ShProfitLossRecord) -> BytesIO:
     buffer = BytesIO()
     doc = SimpleDocTemplate(
@@ -150,6 +158,15 @@ def generate_profit_loss_record_pdf(record: ShProfitLossRecord) -> BytesIO:
             f"Rs {_money(record.loss_amount)}" if record.loss_amount else "—",
         ],
     ]
+    for share in record.profit_shares:
+        rows.append(
+            [
+                f"Profit share — {share['name']} ({share['percent']} {share['basis']})",
+                f"Rs {_money(share['amount'])}",
+            ]
+        )
+    if record.broker == ShProfitLossRecord.BROKER_DT and not record.profit_shares:
+        rows.append(["Profit share", "No profit to share"])
     if record.notes:
         rows.append(["Notes", record.notes])
     # Paragraphs so long labels / notes wrap and user text is escaped.
@@ -267,8 +284,9 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
         ["Broker", "Records", "Extra Charges", "Total Profit", "Total Loss", "Net"],
     ]
     grand_profit = grand_loss = grand_charges = 0.0
-    for key in (ShProfitLossRecord.BROKER_HAMAS, ShProfitLossRecord.BROKER_AKRAM):
-        bucket = summaries[key]
+    for key, bucket in summaries.items():
+        if broker and key != broker:
+            continue
         net = bucket["profit"] - bucket["loss"]
         grand_profit += bucket["profit"]
         grand_loss += bucket["loss"]
@@ -315,6 +333,31 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
         )
     )
     elements.append(summary_table)
+    dt_shares = summaries.get(ShProfitLossRecord.BROKER_DT, {}).get("shares") or []
+    if dt_shares and (not broker or broker == ShProfitLossRecord.BROKER_DT):
+        share_rows = [["DT profit share", "Share", "Amount"]]
+        for share in dt_shares:
+            share_rows.append(
+                [share["name"], f"{share['percent']} {share['basis']}", f"Rs {_money(share['amount'])}"]
+            )
+        share_rows.append(["Total", "", f"Rs {_money(sum(x['amount'] for x in dt_shares))}"])
+        share_table = Table(share_rows, colWidths=[2.6 * inch, 2.4 * inch, 1.5 * inch])
+        share_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), HEADER_BG),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+                    ("BOX", (0, 0), (-1, -1), 1, BORDER_GREY),
+                    ("INNERGRID", (0, 0), (-1, -1), 0.5, BORDER_GREY),
+                    ("ALIGN", (2, 0), (2, -1), "RIGHT"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ]
+            )
+        )
+        elements.append(Spacer(1, 8))
+        elements.append(share_table)
     if grand_charges:
         elements.append(Spacer(1, 4))
         elements.append(
@@ -367,7 +410,7 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
                 Paragraph(_charges_cell(record), cell),
                 Paragraph(_money(record.profit_amount) if record.profit_amount else "—", cell),
                 Paragraph(_money(record.loss_amount) if record.loss_amount else "—", cell),
-                Paragraph(record.broker_label, cell),
+                Paragraph(_broker_cell(record), cell),
             ]
         )
 
@@ -377,7 +420,7 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
     # 14 columns across landscape A4 (about 11 in usable); Material / Extra Charges get more room.
     col_widths = [
         0.68 * inch,  # date
-        1.05 * inch,  # material
+        1.0 * inch,   # material
         0.6 * inch,   # size
         0.6 * inch,   # pur kg
         0.62 * inch,  # pur rate
@@ -386,10 +429,10 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
         0.62 * inch,  # sold rate
         0.78 * inch,  # sold total
         0.8 * inch,   # before charges
-        1.15 * inch,  # extra charges
+        1.1 * inch,   # extra charges
         0.78 * inch,  # final profit
         0.7 * inch,   # loss
-        0.95 * inch,  # broker
+        1.25 * inch,  # broker (+ DT profit share)
     ]
     detail_table = Table(data, colWidths=col_widths, repeatRows=1)
     detail_table.setStyle(

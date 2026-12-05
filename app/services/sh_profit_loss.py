@@ -68,18 +68,29 @@ def parse_extra_charges(form) -> list[dict]:
     return charges
 
 
-def parse_broker(raw: str) -> str:
+def broker_choices(current: Optional[str] = None) -> dict:
+    """Broker options for a form: DT, Akram, Awais — plus the record's own old broker
+    (Hamas Broker) when editing a record that still has it."""
+    labels = ShProfitLossRecord.BROKER_LABELS
+    choices = {key: labels[key] for key in ShProfitLossRecord.BROKER_CHOICES}
+    if current and current not in choices and current in labels:
+        choices[current] = f"{labels[current]} (old)"
+    return choices
+
+
+def parse_broker(raw: str, current: Optional[str] = None) -> str:
     broker = (raw or "").strip().lower()
-    if broker not in (ShProfitLossRecord.BROKER_HAMAS, ShProfitLossRecord.BROKER_AKRAM):
-        raise ValueError("Select who purchased the stock: Hamas Broker or Akram Broker (Askari).")
+    if broker not in broker_choices(current):
+        names = ", ".join(ShProfitLossRecord.BROKER_LABELS[k] for k in ShProfitLossRecord.BROKER_CHOICES)
+        raise ValueError(f"Select who purchased the stock: {names}.")
     return broker
 
 
-def build_record_from_form(form) -> dict:
+def build_record_from_form(form, current_broker: Optional[str] = None) -> dict:
     material_name = form.get("material_name", "").strip()
     size = form.get("size", "").strip()
     record_date = form.get("record_date")
-    broker = parse_broker(form.get("broker"))
+    broker = parse_broker(form.get("broker"), current_broker)
     notes = form.get("notes", "").strip()
 
     purchase_kg = form.get("purchase_kg", type=float)
@@ -150,31 +161,51 @@ def scoped_records_query():
 
 
 def get_broker_summaries(records: list[ShProfitLossRecord]) -> dict:
-    summary = {
-        ShProfitLossRecord.BROKER_HAMAS: {
-            "label": ShProfitLossRecord.BROKER_LABELS[ShProfitLossRecord.BROKER_HAMAS],
+    """One bucket per broker: DT, Akram, Awais always; old Hamas Broker only if used.
+
+    DT buckets also total the Hamas / T / D shares of each record's profit.
+    """
+    labels = ShProfitLossRecord.BROKER_LABELS
+
+    def bucket(key: str) -> dict:
+        return {
+            "label": labels.get(key, key) + (" (old)" if key == ShProfitLossRecord.BROKER_HAMAS else ""),
+            "short": labels.get(key, key).split(" ")[0],
+            "chip": ShProfitLossRecord.BROKER_CHIPS.get(key, "chip-gray"),
             "profit": 0.0,
             "loss": 0.0,
             "charges": 0.0,
             "count": 0,
-        },
-        ShProfitLossRecord.BROKER_AKRAM: {
-            "label": ShProfitLossRecord.BROKER_LABELS[ShProfitLossRecord.BROKER_AKRAM],
-            "profit": 0.0,
-            "loss": 0.0,
-            "charges": 0.0,
-            "count": 0,
-        },
-    }
+            "shares": [],
+        }
+
+    summary = {key: bucket(key) for key in ShProfitLossRecord.BROKER_CHOICES}
     for record in records:
-        bucket = summary.get(record.broker)
-        if not bucket:
-            continue
-        bucket["profit"] += float(record.profit_amount or 0)
-        bucket["loss"] += float(record.loss_amount or 0)
-        bucket["charges"] += record.charges_total
-        bucket["count"] += 1
+        item = summary.get(record.broker)
+        if item is None:
+            if record.broker not in labels:
+                continue
+            item = summary[record.broker] = bucket(record.broker)
+        item["profit"] += float(record.profit_amount or 0)
+        item["loss"] += float(record.loss_amount or 0)
+        item["charges"] += record.charges_total
+        item["count"] += 1
+        for share in record.profit_shares:
+            match = next((s for s in item["shares"] if s["name"] == share["name"]), None)
+            if match is None:
+                match = dict(share, amount=0.0)
+                item["shares"].append(match)
+            match["amount"] = round(match["amount"] + share["amount"], 2)
     return summary
+
+
+def old_broker_records(records: list[ShProfitLossRecord]) -> list[ShProfitLossRecord]:
+    """Records still under the old Hamas Broker (can be moved to DT)."""
+    return [r for r in records if r.broker == ShProfitLossRecord.BROKER_HAMAS]
+
+
+def shares_text(record: ShProfitLossRecord, sep: str = " · ") -> str:
+    return sep.join(f"{s['name']} {s['amount']:,.2f}" for s in record.profit_shares)
 
 
 def get_dashboard_stats(today: date) -> dict:
@@ -231,6 +262,7 @@ def get_profit_loss_pdf_rows(broker: Optional[str] = None) -> list[dict]:
                 "profit": f"{record.profit_amount:,.2f}" if record.profit_amount else "—",
                 "loss": f"{record.loss_amount:,.2f}" if record.loss_amount else "—",
                 "broker": record.broker_label,
+                "shares": shares_text(record, " / ") or "—",
                 "notes": record.notes or "—",
             }
         )

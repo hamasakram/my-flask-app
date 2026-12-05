@@ -82,6 +82,20 @@
 </div>
 {% endif %}
 
+{% if old_broker_count and current_user.can_edit() %}
+<div class="callout callout-amber pl-move-all sh-no-print">
+    <div>
+        <strong>{{ old_broker_count }} earlier record{{ 's' if old_broker_count != 1 }} still under Hamas Broker.</strong>
+        Move {{ 'them' if old_broker_count != 1 else 'it' }} to DT to work out the profit share (Hamas 30%, then T 66.67% and D 33.33% of the rest) —
+        or use <em>Move to DT</em> / <em>Edit</em> on a single record to choose DT, Akram or Awais.
+    </div>
+    <form method="POST" action="{{ url_for('sh_main.profit_loss_move_to_dt') }}" class="inline-action-form"
+          onsubmit="return confirm('Move all {{ old_broker_count }} Hamas Broker record(s) to DT?');">
+        <button type="submit" class="btn btn-primary btn-sm">Move all {{ old_broker_count }} to DT</button>
+    </form>
+</div>
+{% endif %}
+
 <div class="stats-grid sh-stats">
     {% for key, bucket in broker_summaries.items() %}
     <div class="stat-card {{ 'accent-green' if bucket.profit - bucket.loss >= 0 else 'accent-red' }}">
@@ -93,6 +107,16 @@
             {% if bucket.charges %}<div><dt>Charges taken off</dt><dd><span class="sh-cur">₨</span>{{ "{:,.2f}".format(bucket.charges) }}</dd></div>{% endif %}
             <div><dt>Records</dt><dd>{{ bucket.count }}</dd></div>
         </dl>
+        {% if key == 'dt' %}
+        <dl class="sh-kv pl-share-kv">
+            <div class="pl-share-kv-title"><dt>Profit share</dt><dd></dd></div>
+            {% for sh in bucket.shares %}
+            <div><dt>{{ sh.name }} <em>{{ sh.percent }}{% if sh.name != 'Hamas' %} of rest{% endif %}</em></dt><dd><span class="sh-cur">₨</span>{{ "{:,.2f}".format(sh.amount) }}</dd></div>
+            {% else %}
+            <div><dt>Hamas 30% · T 66.67% · D 33.33% of the rest</dt><dd></dd></div>
+            {% endfor %}
+        </dl>
+        {% endif %}
     </div>
     {% endfor %}
 </div>
@@ -102,8 +126,9 @@
         <h2>Records<span class="sh-count">{{ records|length }}</span></h2>
         <div class="quick-actions inline-actions sh-no-print">
             <a href="{{ url_for('sh_main.profit_loss_report_pdf') }}" class="btn btn-secondary">Download All PDF</a>
-            <a href="{{ url_for('sh_main.profit_loss_report_pdf', broker='hamas') }}" class="btn btn-secondary">Hamas PDF</a>
-            <a href="{{ url_for('sh_main.profit_loss_report_pdf', broker='akram') }}" class="btn btn-secondary">Akram PDF</a>
+            {% for key, bucket in broker_summaries.items() %}
+            <a href="{{ url_for('sh_main.profit_loss_report_pdf', broker=key) }}" class="btn btn-secondary">{{ bucket.short }} PDF</a>
+            {% endfor %}
         </div>
     </div>
     <div class="table-scroll">
@@ -125,6 +150,7 @@
                     <th class="num">Final<br>Profit</th>
                     <th class="num">Loss</th>
                     <th>Broker</th>
+                    <th class="num">Profit Share</th>
                     <th class="sh-col-pdf">PDF</th>
                     {% if current_user.can_edit() %}<th class="sh-col-actions">Actions</th>{% endif %}
                 </tr>
@@ -151,7 +177,14 @@
                         <small class="pl-charge-labels">{% for c in r.charges_list %}{{ c.label }} {{ "{:,.0f}".format(c.amount) if c.amount == c.amount|round(0) else "{:,.2f}".format(c.amount) }}{% if not loop.last %} · {% endif %}{% endfor %}</small>{% elif current_user.can_edit() %}<a href="{{ edit_url }}#extra-charges" class="pl-add-charges">+ Add charges</a>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="num text-success pl-final-cell">{% if r.profit_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.profit_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="num text-danger">{% if r.loss_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.loss_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
-                    <td><span class="chip {{ 'chip-blue' if r.broker == 'hamas' else 'chip-violet' }}">{{ r.broker_label }}</span></td>
+                    <td class="pl-broker-cell"><span class="chip {{ r.broker_chip }}">{{ r.broker_label }}</span>
+                        {% if r.broker == 'hamas' and current_user.can_edit() %}
+                        <form method="POST" action="{{ url_for('sh_main.profit_loss_move_to_dt') }}" class="inline-action-form pl-move-form">
+                            <input type="hidden" name="record_id" value="{{ r.id }}">
+                            <button type="submit" class="btn btn-sm btn-secondary" title="Change this record's broker to DT and work out the profit share">Move to DT</button>
+                        </form>
+                        {% endif %}</td>
+                    <td class="num pl-share-cell">{% if r.profit_shares %}{% for sh in r.profit_shares %}<div class="pl-share"><span class="pl-share-who">{{ sh.name }} <em>{{ sh.percent }}</em></span><span class="pl-share-amt"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(sh.amount) }}</span></div>{% endfor %}{% elif r.broker == 'dt' %}<small class="pl-share-none">No profit to share</small>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="sh-col-pdf"><a href="{{ url_for('sh_main.profit_loss_record_pdf', record_id=r.id) }}" class="btn btn-secondary btn-sm">PDF</a></td>
                     {% if current_user.can_edit() %}
                     {{ row_actions(
@@ -161,7 +194,7 @@
                     {% endif %}
                 </tr>
                 {% else %}
-                <tr><td colspan="{% if current_user.can_edit() %}17{% else %}15{% endif %}" class="empty">No profit / loss records yet</td></tr>
+                <tr><td colspan="{% if current_user.can_edit() %}18{% else %}16{% endif %}" class="empty">No profit / loss records yet</td></tr>
                 {% endfor %}
             </tbody>
         </table>

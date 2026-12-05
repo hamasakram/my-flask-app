@@ -766,12 +766,63 @@ class ShProfitLossRecord(db.Model):
 
     __tablename__ = "sh_profit_loss_records"
 
-    BROKER_HAMAS = "hamas"
+    BROKER_DT = "dt"
     BROKER_AKRAM = "akram"
+    BROKER_AWAIS = "awais"
+    BROKER_HAMAS = "hamas"  # older records only — replaced by DT for new ones
     BROKER_LABELS = {
-        BROKER_HAMAS: "Hamas Broker",
+        BROKER_DT: "DT",
         BROKER_AKRAM: "Akram Broker (Askari)",
+        BROKER_AWAIS: "Awais",
+        BROKER_HAMAS: "Hamas Broker",
     }
+    # What a new record can be saved as (the old Hamas Broker stays only on old records).
+    BROKER_CHOICES = (BROKER_DT, BROKER_AKRAM, BROKER_AWAIS)
+    BROKER_CHIPS = {
+        BROKER_DT: "chip-blue",
+        BROKER_AKRAM: "chip-violet",
+        BROKER_AWAIS: "chip-amber",
+        BROKER_HAMAS: "chip-gray",
+    }
+    # DT profit split: Hamas takes 30% of the profit; T and D share the remaining 70%
+    # as 66.67% / 33.33% (2 : 1). Worked out from the FINAL profit (after extra charges).
+    DT_HAMAS_PERCENT = 30.0
+    DT_REST_SPLIT = (("T", 2, "66.67%"), ("D", 1, "33.33%"))
+
+    @classmethod
+    def split_dt_profit(cls, profit: float) -> list[dict]:
+        """Shares of a DT profit; the last share takes the rounding so they add up exactly."""
+        profit = round(float(profit or 0), 2)
+        if profit <= 0:
+            return []
+        hamas = round(profit * cls.DT_HAMAS_PERCENT / 100, 2)
+        rest = round(profit - hamas, 2)
+        parts_total = sum(weight for _, weight, _ in cls.DT_REST_SPLIT)
+        rest_pct = 100 - cls.DT_HAMAS_PERCENT
+        shares = [
+            {
+                "name": "Hamas",
+                "percent": f"{cls.DT_HAMAS_PERCENT:g}%",
+                "basis": "of profit",
+                "of_total": f"{cls.DT_HAMAS_PERCENT:g}%",
+                "amount": hamas,
+            }
+        ]
+        given = 0.0
+        for index, (name, weight, label) in enumerate(cls.DT_REST_SPLIT):
+            last = index == len(cls.DT_REST_SPLIT) - 1
+            amount = round(rest - given, 2) if last else round(rest * weight / parts_total, 2)
+            given += amount
+            shares.append(
+                {
+                    "name": name,
+                    "percent": label,
+                    "basis": f"of remaining {rest_pct:g}%",
+                    "of_total": f"{rest_pct * weight / parts_total:.2f}%",
+                    "amount": amount,
+                }
+            )
+        return shares
 
     id = db.Column(db.Integer, primary_key=True)
     bank_id = db.Column(db.Integer, db.ForeignKey("sh_banks.id"), nullable=True)
@@ -802,6 +853,17 @@ class ShProfitLossRecord(db.Model):
     @property
     def broker_label(self) -> str:
         return self.BROKER_LABELS.get(self.broker, self.broker)
+
+    @property
+    def broker_chip(self) -> str:
+        return self.BROKER_CHIPS.get(self.broker, "chip-gray")
+
+    @property
+    def profit_shares(self) -> list[dict]:
+        """DT records: Hamas / T / D shares of the final profit. Others: []."""
+        if self.broker != self.BROKER_DT:
+            return []
+        return self.split_dt_profit(self.profit_amount)
 
     @property
     def net_result(self) -> float:
