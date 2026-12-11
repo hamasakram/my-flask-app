@@ -35,7 +35,7 @@
 </div>
 {% endmacro %}
 
-{% macro party_balance_script(party_select_id, balance_input_id, balance_type_id, party_type, date_field_id=None) %}
+{% macro party_balance_script(party_select_id, balance_input_id, balance_type_id, party_type, date_field_id=None, exclude_invoice_id=None) %}
 <script>
 (function () {
     var partySelect = document.getElementById('{{ party_select_id }}');
@@ -56,6 +56,7 @@
         if (dateInput && dateInput.value) {
             url += '&date=' + encodeURIComponent(dateInput.value);
         }
+        {% if exclude_invoice_id %}url += '&exclude_invoice={{ exclude_invoice_id|int }}';{% endif %}
         fetch(url)
             .then(function (r) { return r.json(); })
             .then(function (data) {

@@ -106,10 +106,11 @@ def resolve_sale_invoice_previous_balance(
     invoice_date,
     exclude_invoice_id: int | None = None,
 ) -> tuple[float, str]:
-    """Previous balance for a sale invoice = total billed minus payments received."""
-    from app.services.sh_ledger_sync import get_client_ledger_balance_before
+    """Previous balance for a sale invoice = total billed minus payments received, across
+    every bank account (as the Client Ledger shows it — party ledgers are not bank specific)."""
+    from app.services.sh_ledger_sync import client_balance_all_banks_before
 
-    return get_client_ledger_balance_before(
+    return client_balance_all_banks_before(
         client_id, invoice_date, exclude_invoice_id=exclude_invoice_id
     )
 

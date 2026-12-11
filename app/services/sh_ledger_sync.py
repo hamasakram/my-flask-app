@@ -293,6 +293,23 @@ def client_totals_all_banks(invoices, entries, before_date=None) -> tuple[float,
     return total_sales, total_payments, total_sales - total_payments
 
 
+def client_balance_all_banks_before(
+    client_id: int,
+    before_date=None,
+    exclude_invoice_id: int | None = None,
+) -> tuple[float, str]:
+    """The client's balance across EVERY bank account up to ``before_date`` — the same figure
+    the Client Ledger page shows as "Remaining" (party ledgers are not bank specific).
+    Used as the Previous Balance on the sale invoice and client ledger forms."""
+    invoices = [
+        invoice
+        for invoice in client_sale_invoices_all_banks(client_id)
+        if not (exclude_invoice_id and invoice.id == exclude_invoice_id)
+    ]
+    entries = client_ledger_entries_in(client_id, None)
+    return client_account_balance_all_banks(invoices, entries, before_date=before_date)
+
+
 def client_account_balance_all_banks(invoices, entries, before_date=None) -> tuple[float, str]:
     """``client_account_balance_from`` for every bank combined: the banks' balances are added
     up, then shown the same way a single-bank client balance is (never below 0, DR)."""
@@ -427,6 +444,17 @@ def get_supplier_ledger_balance_before(
 
 def get_last_supplier_ledger_balance(supplier_id: int) -> tuple[float, str]:
     return get_supplier_account_balance(supplier_id)
+
+
+def supplier_balance_all_banks_before(supplier_id: int, before_date=None) -> tuple[float, str]:
+    """The supplier's balance across EVERY bank account up to ``before_date`` — the same figure
+    the Supplier Ledger page shows (all banks). Used as the Previous Balance on the forms."""
+    entries = (
+        ShSupplierLedgerEntry.query.filter(ShSupplierLedgerEntry.supplier_company_id == supplier_id)
+        .order_by(ShSupplierLedgerEntry.entry_date.asc(), ShSupplierLedgerEntry.id.asc())
+        .all()
+    )
+    return supplier_account_balance_from(entries, before_date=before_date)
 
 
 # --- Supplier ledger VIEWS (Supplier Ledger page, Supplier Ledger Complete, their PDFs) ---

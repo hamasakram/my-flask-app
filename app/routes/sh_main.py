@@ -45,12 +45,9 @@ from app.services.sh_supplier_ledger_report import (
 )
 from app.services.sh_ledger_pdf import generate_client_ledger_pdf, generate_supplier_ledger_pdf
 from app.services.sh_ledger_sync import (
+    client_balance_all_banks_before,
     compute_invoice_balances_for_clients,
-    get_client_ledger_balance_before,
     get_invoice_remaining,
-    get_last_client_ledger_balance,
-    get_last_supplier_ledger_balance,
-    get_supplier_ledger_balance_before,
     recalculate_client_ledger_chain,
     recalculate_supplier_ledger_chain,
     sync_bank_entry_to_party_ledgers,
@@ -686,16 +683,18 @@ def party_balance_api():
         except ValueError:
             before_date = None
 
+    # Previous Balance on the sale invoice / client ledger / supplier ledger forms: the party's
+    # balance across ALL bank accounts, matching the "Remaining" on the party ledger pages.
+    from app.services.sh_ledger_sync import supplier_balance_all_banks_before
+
     if party_type == "client" and party_id:
-        if before_date:
-            balance, balance_type = get_client_ledger_balance_before(party_id, before_date)
-        else:
-            balance, balance_type = get_last_client_ledger_balance(party_id)
+        # The edit invoice form leaves the invoice being edited out of its own previous balance.
+        exclude_invoice_id = request.args.get("exclude_invoice", type=int)
+        balance, balance_type = client_balance_all_banks_before(
+            party_id, before_date, exclude_invoice_id=exclude_invoice_id
+        )
     elif party_type == "supplier" and party_id:
-        if before_date:
-            balance, balance_type = get_supplier_ledger_balance_before(party_id, before_date)
-        else:
-            balance, balance_type = get_last_supplier_ledger_balance(party_id)
+        balance, balance_type = supplier_balance_all_banks_before(party_id, before_date)
     else:
         balance, balance_type = 0.0, "DR"
     return jsonify({"balance": balance, "balance_type": balance_type})
