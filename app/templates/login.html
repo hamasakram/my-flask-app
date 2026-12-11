@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Login - RN COLOUR Stock Management System{% endblock %}
 {% block content %}
+<script>
+/* Came here from Log out: start with the app in focus (login.js then blurs it and brings the card in). */
+try { if (sessionStorage.getItem('rnLoggedOut')) { document.documentElement.classList.add('lg-from-app'); } } catch (e) {}
+</script>
 <style>
 /* Rose Folio: the sign-in card is a sheet of letter paper taped to the desk, on a small stack */
 .folio-login .login-card {
@@ -30,8 +34,151 @@
 @media (max-width: 600px) {
     .folio-login .login-card { border-radius: 6px 6px 16px 16px; padding-top: 2.1rem; }
 }
+
+/* ------------------------------------------------------------------ the app behind the card
+   A soft, blurred picture of the app (leather sidebar, top bar, sticky notes, chart, table) —
+   decoration only, no data. It comes into focus when you sign in. */
+.lg-ghost {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+    display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; padding: 18px;
+    filter: blur(9px) saturate(0.92); opacity: 0.8; transform: scale(1.035);
+    transition: filter 0.6s cubic-bezier(.3,.7,.2,1), opacity 0.6s ease, transform 0.7s cubic-bezier(.3,.7,.2,1);
+}
+.lg-ghost::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(255, 246, 243, 0.55), rgba(255, 240, 236, 0.15) 60%, transparent 80%); transition: opacity 0.6s ease; }
+html.lg-from-app .lg-ghost, html.lg-leaving .lg-ghost { filter: none; opacity: 1; transform: none; }
+html.lg-from-app .lg-ghost::after, html.lg-leaving .lg-ghost::after { opacity: 0; }
+html.lg-from-app .lg-ghost { transition: none; }
+.lg-g-side { border-radius: 20px; background: linear-gradient(180deg, #6b1e2b, #4c121c 60%, #330a12); box-shadow: 0 20px 40px -20px rgba(60, 10, 20, 0.6); padding: 22px 16px; display: flex; flex-direction: column; gap: 12px; }
+.lg-g-side i { display: block; height: 34px; border-radius: 12px; background: rgba(255, 236, 228, 0.14); }
+.lg-g-side i:first-child { height: 64px; background: linear-gradient(180deg, #fffaf4, #f3e3da); margin-bottom: 18px; }
+.lg-g-side i:nth-child(3) { background: #f7ece6; }
+.lg-g-side i:last-child { margin-top: auto; height: 84px; background: rgba(255, 236, 228, 0.9); }
+.lg-g-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.lg-g-top { height: 58px; border-radius: 18px; background: linear-gradient(180deg, #fffdfb, #f6ece8); box-shadow: 0 10px 24px -16px rgba(80, 18, 30, 0.45); }
+.lg-g-hello { display: flex; flex-direction: column; gap: 10px; padding: 6px 4px; }
+.lg-g-hello b { display: block; height: 34px; width: min(420px, 60%); border-radius: 10px; background: rgba(44, 18, 24, 0.55); }
+.lg-g-hello b + b { height: 14px; width: min(300px, 40%); background: rgba(44, 18, 24, 0.25); }
+.lg-g-notes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.lg-g-notes i { position: relative; display: block; height: 128px; border-radius: 4px 4px 10px 10px; box-shadow: 0 14px 24px -16px rgba(80, 18, 30, 0.5); }
+.lg-g-notes i::before { content: ""; position: absolute; top: -8px; left: 38%; width: 54px; height: 16px; background: rgba(255, 255, 255, 0.7); transform: rotate(-4deg); }
+.lg-g-notes i:nth-child(1) { background: #fff4cf; transform: rotate(-1.5deg); }
+.lg-g-notes i:nth-child(2) { background: #ffe1e4; transform: rotate(1deg); }
+.lg-g-notes i:nth-child(3) { background: #ffe4cf; transform: rotate(-0.8deg); }
+.lg-g-notes i:nth-child(4) { background: #dff3e4; transform: rotate(1.4deg); }
+.lg-g-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; flex: 1; min-height: 0; }
+.lg-g-card { border-radius: 18px; background: linear-gradient(180deg, #fffdfb, #f9efeb); box-shadow: 0 16px 30px -20px rgba(80, 18, 30, 0.5); padding: 22px; min-height: 220px; }
+.lg-g-chart { display: flex; align-items: flex-end; gap: 16px; }
+.lg-g-chart i { flex: 1; border-radius: 8px 8px 3px 3px; background: linear-gradient(180deg, #e7a3ad, #c76a7a); }
+.lg-g-chart i:nth-child(1) { height: 38%; } .lg-g-chart i:nth-child(2) { height: 62%; } .lg-g-chart i:nth-child(3) { height: 48%; }
+.lg-g-chart i:nth-child(4) { height: 80%; } .lg-g-chart i:nth-child(5) { height: 56%; } .lg-g-chart i:nth-child(6) { height: 92%; background: linear-gradient(180deg, #e2585c, #b21e22); }
+.lg-g-list { display: flex; flex-direction: column; gap: 14px; justify-content: center; }
+.lg-g-list i { display: block; height: 14px; border-radius: 7px; background: rgba(122, 32, 48, 0.14); }
+.lg-g-list i:nth-child(odd) { width: 78%; } .lg-g-list i:nth-child(3n) { width: 56%; background: rgba(168, 38, 59, 0.28); }
+@media (max-width: 860px) {
+    .lg-ghost { grid-template-columns: 1fr; padding: 12px; }
+    .lg-g-side { display: none; }
+    .lg-g-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lg-g-row { grid-template-columns: 1fr; }
+}
+
+/* the card above it */
+.folio-login.login-page { position: relative; z-index: 1; }
+.folio-login .login-card { transition: transform 0.55s cubic-bezier(.2,.8,.2,1), opacity 0.45s ease, filter 0.45s ease; }
+html.lg-from-app .folio-login .login-card { opacity: 0; transform: translateY(26px) scale(0.97); filter: blur(4px); transition: none; }
+html.lg-leaving .folio-login .login-card { opacity: 0; transform: translateY(-18px) scale(0.96); filter: blur(3px); transition-duration: 0.42s; }
+html.lg-from-app .flash-container, html.lg-leaving .flash-container { opacity: 0; }
+
+/* ------------------------------------------------------------------ password field */
+.lg-pw { position: relative; }
+.lg-pw input { width: 100%; padding-right: 3.1rem !important; }
+.lg-pw.has-dots input { color: transparent !important; caret-color: transparent; -webkit-text-fill-color: transparent; }
+.lg-pw.has-dots input::selection { background: transparent; }
+.lg-dots {
+    position: absolute; left: 1rem; right: 3.2rem; top: 0; bottom: 0;
+    display: flex; align-items: center; gap: 6px; overflow: hidden; pointer-events: none;
+}
+.lg-dots.is-overflow { justify-content: flex-end; }
+.lg-pw:not(.has-dots) .lg-dots { visibility: hidden; }
+.lg-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #2a1519; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); }
+.lg-dot.is-char { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; font-size: 1rem; font-weight: 650; color: #2a1519; line-height: 1; animation: lg-char 0.2s ease-out; }
+@keyframes lg-char { from { transform: translateY(3px); opacity: 0.2; } }
+.lg-caret { flex: 0 0 auto; width: 1.5px; height: 1.15em; margin-left: 1px; background: #a8263b; opacity: 0; }
+.lg-pw.is-focus .lg-caret { animation: lg-blink 1.05s steps(1) infinite; }
+@keyframes lg-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.lg-eye {
+    position: absolute; right: 0.45rem; top: 50%; transform: translateY(-50%);
+    width: 2.3rem; height: 2.3rem; border: 0; border-radius: 10px; background: transparent;
+    display: grid; place-items: center; color: rgba(90, 30, 40, 0.55); cursor: pointer;
+}
+.lg-eye:hover { background: rgba(168, 38, 59, 0.08); color: #a8263b; }
+.lg-eye:focus-visible { outline: 2px solid rgba(168, 38, 59, 0.5); outline-offset: 1px; }
+.lg-eye svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lg-eye .lg-eye-off { display: none; }
+.lg-pw.is-shown .lg-eye .lg-eye-on { display: none; }
+.lg-pw.is-shown .lg-eye .lg-eye-off { display: block; }
+
+/* the bottom edge that cracks and tilts on a wrong password */
+.lg-crack {
+    position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px;
+    background: #b21e22; opacity: 0; transform-origin: 0 50%; pointer-events: none;
+    transition: transform 0.5s cubic-bezier(.3,1.6,.4,1), opacity 0.35s ease 0.25s;
+}
+.lg-pw.is-cracked .lg-crack { opacity: 1; transform: rotate(10deg) translateY(2px); transition: transform 0.18s cubic-bezier(.5,0,.6,1.4), opacity 0.05s; }
+.lg-pw.is-cracked input { animation: lg-jolt 0.32s cubic-bezier(.3,.7,.4,1); }
+@keyframes lg-jolt { 0% { transform: none; } 30% { transform: translateY(2px) rotate(0.6deg); } 100% { transform: none; } }
+.lg-pw.is-error input { border-color: rgba(178, 30, 34, 0.75) !important; box-shadow: 0 0 0 3px rgba(178, 30, 34, 0.12) !important; }
+.lg-spill { position: fixed; inset: 0; z-index: 9999; pointer-events: none; }
+.lg-dot-fall { position: fixed; width: 8px; height: 8px; border-radius: 50%; background: #2a1519; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); will-change: transform; }
+
+/* signed in: the dots gather into a green tick */
+.lg-ok {
+    position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 999px;
+    background: #138a4b; color: #fff; display: grid; place-items: center; pointer-events: none;
+    opacity: 0; transform: scale(0.3); box-shadow: 0 6px 14px -6px rgba(19, 138, 75, 0.7);
+    transition: opacity 0.18s ease, transform 0.42s cubic-bezier(.3,1.7,.4,1);
+}
+.lg-ok svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 0.3s ease 0.15s; }
+.lg-pw.is-ok input { border-color: rgba(19, 138, 75, 0.7) !important; box-shadow: 0 0 0 3px rgba(19, 138, 75, 0.12) !important; }
+.lg-pw.is-ticked .lg-dots { opacity: 0; transition: opacity 0.12s; }
+.lg-pw.is-ticked .lg-ok { opacity: 1; transform: none; }
+.lg-pw.is-ticked .lg-ok svg { stroke-dashoffset: 0; }
+
+.lg-hint { min-height: 1.15rem; margin: 0.1rem 0 0; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.lg-hint.is-error { color: #b21e22; animation: lg-hint-in 0.28s ease-out; }
+.lg-hint.is-warn { color: #9a5a00; }
+@keyframes lg-hint-in { from { opacity: 0; transform: translateY(-3px); } }
+.folio-login .login-card form { gap: 0.85rem; }
+
+/* the button: Signing in… / Signed in */
+.lg-submit { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; transition: background 0.25s ease, box-shadow 0.25s ease; }
+.lg-submit .lg-spin, .lg-submit .lg-tick { display: none; }
+.lg-submit.is-busy { opacity: 1 !important; cursor: progress; }
+.lg-submit.is-busy .lg-spin { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.45); border-top-color: #fff; animation: lg-spin 0.7s linear infinite; }
+@keyframes lg-spin { to { transform: rotate(360deg); } }
+.lg-submit.is-done { opacity: 1 !important; background: linear-gradient(180deg, #1c9a58, #138a4b) !important; box-shadow: 0 8px 18px -10px rgba(19, 138, 75, 0.8) !important; }
+.lg-submit.is-done .lg-tick { display: inline-block; width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: lg-draw 0.3s ease forwards; }
+@keyframes lg-draw { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .lg-ghost, .folio-login .login-card, .lg-crack, .lg-ok { transition: none !important; }
+    .lg-pw.is-cracked input, .lg-dot.is-char { animation: none; }
+}
 </style>
-<div class="login-page folio-login">
+
+<div class="lg-ghost" aria-hidden="true">
+    <div class="lg-g-side"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="lg-g-main">
+        <div class="lg-g-top"></div>
+        <div class="lg-g-hello"><b></b><b></b></div>
+        <div class="lg-g-notes"><i></i><i></i><i></i><i></i></div>
+        <div class="lg-g-row">
+            <div class="lg-g-card lg-g-chart"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="lg-g-card lg-g-list"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+    </div>
+</div>
+
+<div class="login-page folio-login" data-login>
     <div class="login-card">
         <div class="login-brand">
             <img
@@ -42,7 +189,7 @@
             <p class="subtitle">Stock Management System</p>
             <p class="login-tagline">Multi-company printing ink inventory</p>
         </div>
-        <form method="POST">
+        <form method="POST" data-safe-submit="off">
             <div class="login-field">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false">
@@ -50,12 +197,30 @@
 
             <div class="login-field">
                 <label for="password">Password</label>
-                <input type="password" id="password" name="password" required autocomplete="current-password">
+                <div class="lg-pw" data-pw>
+                    <input type="password" id="password" name="password" required autocomplete="current-password">
+                    <span class="lg-dots" data-dots aria-hidden="true"></span>
+                    <span class="lg-crack" aria-hidden="true"></span>
+                    <span class="lg-ok" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                    <button type="button" class="lg-eye" data-eye aria-label="Show password" aria-pressed="false">
+                        <svg class="lg-eye-on" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg class="lg-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+                    </button>
+                </div>
+                <p class="lg-hint" data-hint aria-live="polite"></p>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+            <button type="submit" class="btn btn-primary btn-block lg-submit">
+                <span class="lg-spin" aria-hidden="true"></span>
+                <svg class="lg-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                <span data-label>Sign In</span>
+            </button>
         </form>
         <p class="login-footer">RN COLOUR · Printing &amp; Packaging</p>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/login.js') }}" defer></script>
 {% endblock %}

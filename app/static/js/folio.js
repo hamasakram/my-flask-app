@@ -94,7 +94,7 @@
     var FX = [
         'main > .page-header', 'main .page-header + p', 'main .sticky-note', 'main .stat-card', 'main .stat-tile',
         'main .card', 'main .table-wrap', 'main .toolbar', 'main .legal-pad', 'main .corkboard', 'main .pin-card',
-        'main .folder-card', 'main [data-fx]', 'main .module-card', 'main .login-card'
+        'main .folder-card', 'main [data-fx]', 'main .module-card'
     ].join(',');
     function entrance() {
         if (reduceMotion || !('IntersectionObserver' in window)) { return; }
@@ -141,6 +141,8 @@
             if (url.origin !== location.origin || /\/(pdf|export|download|file)\b|\.pdf$/i.test(url.pathname)) { return; }
             if (url.pathname === location.pathname && url.search === location.search) { return; }
             if (!reduceMotion) { root.classList.add('is-leaving'); }
+            // Log out: the login page then plays "app blurs, card comes back" (login.js).
+            if (/\/logout\/?$/.test(url.pathname)) { try { sessionStorage.setItem('rnLoggedOut', '1'); } catch (err) { /* private mode */ } }
         });
         window.addEventListener('pageshow', function () { root.classList.remove('is-leaving'); });
     }
