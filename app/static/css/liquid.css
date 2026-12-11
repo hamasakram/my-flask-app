@@ -1,0 +1,32 @@
+/* ==========================================================================
+   Rose Liquid — the "Liquid Glass Components" reference, in the app's own Rose
+   Folio colours. Shared tokens only; each group of components has its own file:
+     lq-forms.css   Liquid Select, Live Switch, Rolling Stepper, Range Scrubber
+     lq-actions.css AirDrop Beam, Vault Tumbler, Magnetic Dock Nav, Cloud Drop
+     lq-widgets.css Card Stack, Radial Orbit, Liquid Compass, Glass Spotlight, Pure Refraction
+   Light rose "glass" on paper — never the dark glass of the reference.
+   ========================================================================== */
+:root {
+    --lq-glass: linear-gradient(180deg, rgba(255, 253, 251, 0.86), rgba(250, 238, 234, 0.74));
+    --lq-glass-solid: linear-gradient(180deg, #fffdfb, #f8ece8);
+    --lq-edge: rgba(122, 32, 48, 0.16);
+    --lq-edge-strong: rgba(122, 32, 48, 0.26);
+    --lq-hi: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(122, 32, 48, 0.06);
+    --lq-shadow: 0 14px 32px -18px rgba(80, 18, 30, 0.45), 0 2px 6px -2px rgba(80, 18, 30, 0.12);
+    --lq-shadow-lift: 0 24px 48px -22px rgba(80, 18, 30, 0.55), 0 4px 10px -4px rgba(80, 18, 30, 0.18);
+    --lq-blur: blur(14px) saturate(1.25);
+    --lq-rose: #a8263b;
+    --lq-rose-deep: #7c1016;
+    --lq-rose-wash: rgba(168, 38, 59, 0.10);
+    --lq-ink: #2a1519;
+    --lq-muted: rgba(60, 30, 36, 0.62);
+    --lq-ok: #138a4b;
+    --lq-ok-wash: rgba(19, 138, 75, 0.12);
+    --lq-spring: cubic-bezier(.34, 1.56, .64, 1);
+    --lq-ease: cubic-bezier(.2, .8, .2, 1);
+    --lq-fast: 0.18s;
+    --lq-mid: 0.32s;
+}
+@media (prefers-reduced-motion: reduce) {
+    :root { --lq-fast: 0.01s; --lq-mid: 0.01s; }
+}

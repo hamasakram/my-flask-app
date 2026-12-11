@@ -15,6 +15,10 @@
     {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/folio.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/liquid.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/lq-forms.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/lq-actions.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/lq-widgets.css') }}">
     <link rel="preload" href="{{ url_for('static', filename='fonts/fraunces-latin-600-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
     <script>
     /* Rose Folio boot: collapsed sidebar before first paint; cards wait for their entrance
@@ -31,6 +35,9 @@
     <script src="{{ url_for('static', filename='js/silk-bg.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/upload-pill.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/folio.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/lq-forms.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/lq-actions.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/lq-widgets.js') }}" defer></script>
 </head>
 <body>
     <canvas id="silk-bg" aria-hidden="true"></canvas>
@@ -309,6 +316,7 @@
     })();
     </script>
     {% endif %}
+    {% include "shared/_orbit.html" %}
     {% block scripts %}{% endblock %}
 </body>
 </html>
