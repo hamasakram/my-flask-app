@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}Rana Enterprises{% endblock %}
+{% import "shared/_folio_dash.html" as fd with context %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{{ fd.styles() }}
+{% set can_browse = not current_user.is_dashboard_only() %}
+{% set money_ok = current_user.can_view_sensitive() %}
+{% set lim = stats.limit %}
+{% set t = stats.totals %}
+{% call fd.head('Rana Enterprises', 'Purchases at base rate + ' ~ account.markup_label ~ ' · up to ' ~ (account.monthly_limit_kg|kg) ~ ' kg a month · payments to the account', 'rana', 'gk-head') %}
+    {% if current_user.can_edit() %}
+    <div class="header-actions">
+        <a href="{{ url_for('rana.purchases') }}" class="btn btn-primary">+ Purchase</a>
+        <a href="{{ url_for('rana.payments') }}" class="btn btn-secondary">+ Payment</a>
+    </div>
+    {% endif %}
+{% endcall %}
+
+{# ---- notes ---- #}
+{% call fd.board('Rana Enterprises notes') %}
+    {{ fd.note('cream', stats.month_label ~ ' · limit',
+               (lim.used|kg) ~ ' / ' ~ (lim.limit|kg) ~ ' kg',
+               ((lim.over|kg) ~ ' kg over the limit') if lim.is_over else ((lim.remaining|kg) ~ ' kg left · ' ~ stats.days_left ~ ' day' ~ ('' if stats.days_left == 1 else 's') ~ ' to go'),
+               url_for('rana.monthly') if can_browse else None, 'Months', 'bad' if lim.is_over else ('good' if lim.percent < 85 else '')) }}
+    {% if money_ok %}
+    {{ fd.note('rose' if t.balance > 0 else 'mint', 'Balance', fd.rs(t.balance|abs),
+               (stats.balance_label ~ ' to ' ~ account.name) if t.balance > 0 else stats.balance_label,
+               url_for('rana.ledger') if can_browse else None, 'Ledger', 'bad' if t.balance > 0 else 'good') }}
+    {{ fd.note('peach', 'Bought this month', fd.rs(stats.month_total),
+               stats.month_purchase_count ~ ' purchase' ~ ('' if stats.month_purchase_count == 1 else 's') ~ ' · ' ~ fd.rs(stats.month_markup) ~ ' is the ' ~ account.markup_label,
+               url_for('rana.purchases', month=stats.month_key) if can_browse else None, 'Purchases') }}
+    {% if stats.last_payment %}
+    {{ fd.note('lilac', 'Last payment', fd.rs(stats.last_payment.amount),
+               stats.last_payment.payment_date.strftime('%d %b') ~ ' · ' ~ stats.last_payment.method,
+               url_for('rana.payments') if can_browse else None, 'Payments') }}
+    {% else %}
+    {{ fd.note('lilac', 'Payments', 'None yet', 'record a payment to the account',
+               url_for('rana.payments') if can_browse else None, 'Payments') }}
+    {% endif %}
+    {% endif %}
+{% endcall %}
+
+<div class="rd-grid">
+    {# ---- this month's limit: an instrument gauge ---- #}
+    <section class="card has-screws rd-gauge-card" aria-label="{{ stats.month_label }} limit">
+        <h2>{{ stats.month_label }} <span class="rd-muted">limit</span></h2>
+        {% set g = stats.gauge %}
+        <div class="rd-gauge">
+            <svg viewBox="0 26 240 106" role="img" aria-label="{{ lim.used|kg }} of {{ lim.limit|kg }} kg used ({{ lim.percent }}%)">
+                <defs>
+                    <radialGradient id="rdHub" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff6dc"/><stop offset="0.55" stop-color="#c9a24c"/><stop offset="1" stop-color="#7a5a1c"/></radialGradient>
+                </defs>
+                <path d="{{ g.track }}" class="rd-g-track"/>
+                <path d="{{ g.zones.ok }}" class="rd-g-zone rd-g-ok"/>
+                <path d="{{ g.zones.warn }}" class="rd-g-zone rd-g-warn"/>
+                <path d="{{ g.zones.full }}" class="rd-g-zone rd-g-full"/>
+                {% if g.fill %}<path d="{{ g.fill }}" class="rd-g-fill{% if lim.is_over %} is-over{% elif lim.percent >= 85 %} is-warn{% endif %}"/>{% endif %}
+                {% for tk in g.ticks %}
+                <line x1="{{ tk.x1 }}" y1="{{ tk.y1 }}" x2="{{ tk.x2 }}" y2="{{ tk.y2 }}" class="rd-g-tick{% if tk.major %} is-major{% endif %}"/>
+                {% if tk.major %}<text x="{{ tk.lx }}" y="{{ tk.ly }}" class="rd-g-label">{{ ((lim.limit * tk.pct / 100 / 1000)|round(1))|kg }}{% if tk.pct %} t{% endif %}</text>{% endif %}
+                {% endfor %}
+                <line x1="120" y1="120" x2="{{ g.x }}" y2="{{ g.y }}" class="rd-g-needle"/>
+                <circle cx="120" cy="120" r="8" fill="url(#rdHub)" class="rd-g-hub"/>
+            </svg>
+            {% if lim.is_over %}<span class="rd-stamp">Over by {{ lim.over|kg }} kg</span>{% endif %}
+        </div>
+        <div class="rd-readout">
+            <strong>{{ lim.used|kg }} <small>kg</small></strong>
+            <span>of {{ lim.limit|kg }} kg · {{ lim.percent }}%</span>
+        </div>
+        <p class="rd-left {{ 'is-over' if lim.is_over else ('is-warn' if lim.percent >= 85 else '') }}">
+            {% if lim.is_over %}{{ lim.over|kg }} kg over this month's limit
+            {% elif lim.is_full %}Limit reached for {{ stats.month_label }}
+            {% else %}{{ lim.remaining|kg }} kg can still be bought this month{% endif %}
+        </p>
+    </section>
+
+    {# ---- last six months against the limit ---- #}
+    <section class="card rd-history" aria-label="Last six months">
+        <h2>Last 6 months <span class="rd-muted">kg bought</span></h2>
+        <div class="rd-bars" role="list">
+            <span class="rd-limit-line" aria-hidden="true"><em>{{ lim.limit|kg }} kg</em></span>
+            {% for m in stats.history %}
+            {% set tone = 'is-over' if m.is_over else ('is-warn' if m.percent >= 85 else '') %}
+            {% if can_browse %}<a href="{{ url_for('rana.purchases', month=m.key) }}" class="rd-bar {{ tone }}{% if m.is_current %} is-current{% endif %}" role="listitem" title="{{ m.long_label }}: {{ m.used|kg }} kg">{% else %}<div class="rd-bar {{ tone }}{% if m.is_current %} is-current{% endif %}" role="listitem" title="{{ m.long_label }}: {{ m.used|kg }} kg">{% endif %}
+                <span class="rd-bar-val">{{ m.used|kg if m.used else '—' }}</span>
+                <span class="rd-bar-track"><span class="rd-bar-fill" style="height: {{ (m.bar / 125 * 100)|round(1) }}%"></span></span>
+                <span class="rd-bar-label">{{ m.label }}</span>
+            {% if can_browse %}</a>{% else %}</div>{% endif %}
+            {% endfor %}
+        </div>
+        <p class="rd-muted rd-hist-note">Dashed line = {{ lim.limit|kg }} kg monthly limit. Red bars went over.</p>
+    </section>
+</div>
+
+{% if money_ok %}
+<div class="stats-grid rd-tiles">
+    <div class="stat-card accent-orange">
+        <span class="stat-label">Total bought (with {{ account.markup_label }})</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ t.purchased|money }}</span></span>
+        <span class="stat-note">{{ t.purchase_count }} purchase{{ '' if t.purchase_count == 1 else 's' }} · {{ t.kg|kg }} kg</span>
+    </div>
+    <div class="stat-card accent-violet">
+        <span class="stat-label">Of which {{ account.markup_label }}</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ t.markup|money }}</span></span>
+        <span class="stat-note">on a base of ₨{{ t.base|money }}</span>
+    </div>
+    <div class="stat-card accent-green">
+        <span class="stat-label">Total paid</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ t.paid|money }}</span></span>
+        <span class="stat-note">{{ t.payment_count }} payment{{ '' if t.payment_count == 1 else 's' }}</span>
+    </div>
+    <div class="stat-card {{ 'accent-red' if t.balance > 0 else 'accent-green' }}">
+        <span class="stat-label">{{ stats.balance_label }}</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ (t.balance|abs)|money }}</span></span>
+        <span class="stat-note">{% if t.balance > 0 %}still owed to {{ account.name }}{% elif t.balance < 0 %}paid ahead of purchases{% else %}nothing owed{% endif %}{% if t.opening %} · includes opening ₨{{ t.opening|money }}{% endif %}</span>
+    </div>
+</div>
+{% endif %}
+
+<div class="rd-lists">
+    <section class="card">
+        <div class="rd-card-head">
+            <h2>Recent purchases</h2>
+            {% if can_browse %}<a href="{{ url_for('rana.purchases') }}" class="btn btn-sm btn-secondary">All purchases</a>{% endif %}
+        </div>
+        <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>Date</th><th>Item</th><th class="num">KG</th>{% if money_ok %}<th class="num">Rate +{{ account.markup_label }}</th><th class="num">Total</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for p in stats.recent_purchases %}
+            <tr>
+                <td class="nowrap">{{ p.purchase_date.strftime('%d-%m-%Y') }}</td>
+                <td><strong>{{ p.item_name }}</strong>{% if p.size %} <span class="rd-muted">{{ p.size }}</span>{% endif %}</td>
+                <td class="num">{{ p.quantity_kg|kg }}</td>
+                {% if money_ok %}
+                <td class="num"><span class="gk-cur">₨</span>{{ p.rate_with_markup|money }}</td>
+                <td class="num"><strong><span class="gk-cur">₨</span>{{ p.total_amount|money }}</strong></td>
+                {% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 5 if money_ok else 3 }}" class="empty">No purchases yet{% if current_user.can_edit() %} — <a href="{{ url_for('rana.purchases') }}">add the first one</a>{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </section>
+    {% if money_ok %}
+    <section class="card">
+        <div class="rd-card-head">
+            <h2>Recent payments</h2>
+            {% if can_browse %}<a href="{{ url_for('rana.payments') }}" class="btn btn-sm btn-secondary">All payments</a>{% endif %}
+        </div>
+        <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+            {% for pay in stats.recent_payments %}
+            <tr>
+                <td class="nowrap">{{ pay.payment_date.strftime('%d-%m-%Y') }}</td>
+                <td>{{ pay.method }}{% if pay.paid_from %} <span class="rd-muted">· {{ pay.paid_from }}</span>{% endif %}</td>
+                <td>{{ pay.reference or '—' }}</td>
+                <td class="num"><strong><span class="gk-cur">₨</span>{{ pay.amount|money }}</strong></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="empty">No payments yet</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </section>
+    {% endif %}
+</div>
+
+<style>
+.rd-muted { color: var(--muted); font-weight: 500; font-size: 0.86em; }
+.rd-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 1.1rem; margin-bottom: 1.1rem; }
+.rd-grid > .card { margin: 0; }
+.rd-gauge-card h2, .rd-history h2 { margin-bottom: 0.4rem; }
+.rd-gauge { position: relative; max-width: 380px; margin: 0.6rem auto 0; }
+.rd-gauge svg { display: block; width: 100%; height: auto; overflow: visible; }
+.rd-g-track { fill: none; stroke: rgba(122, 32, 48, 0.08); stroke-width: 20; }
+.rd-g-zone { fill: none; stroke-width: 4; }
+.rd-g-ok { stroke: rgba(31, 122, 74, 0.45); }
+.rd-g-warn { stroke: rgba(196, 122, 16, 0.6); }
+.rd-g-full { stroke: rgba(178, 30, 34, 0.75); }
+.rd-g-fill { fill: none; stroke: #c76a7a; stroke-width: 14; stroke-linecap: butt; opacity: 0.55; }
+.rd-g-fill.is-warn { stroke: #d08a1c; }
+.rd-g-fill.is-over { stroke: #b21e22; opacity: 0.7; }
+.rd-g-tick { stroke: rgba(42, 21, 25, 0.35); stroke-width: 1; }
+.rd-g-tick.is-major { stroke: rgba(42, 21, 25, 0.7); stroke-width: 2; }
+.rd-g-label { font-size: 9.5px; font-weight: 700; fill: rgba(42, 21, 25, 0.65); text-anchor: middle; dominant-baseline: middle; font-family: inherit; }
+.rd-g-needle { stroke: #2a1519; stroke-width: 3.2; stroke-linecap: round; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); transform-origin: 120px 120px; animation: rd-needle 1.1s cubic-bezier(0.25, 1.4, 0.5, 1) both; }
+.rd-g-hub { stroke: rgba(80, 55, 10, 0.5); stroke-width: 1; }
+@keyframes rd-needle { from { transform: rotate(-120deg); } }
+@media (prefers-reduced-motion: reduce) { .rd-g-needle { animation: none; } }
+.rd-stamp {
+    position: absolute; right: 2%; top: -4%; transform: rotate(-8deg);
+    padding: 0.2rem 0.55rem; border: 2px solid #b21e22; border-radius: 6px; color: #b21e22;
+    font-weight: 800; font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase;
+    background: rgba(255, 250, 247, 0.75); box-shadow: 0 0 0 2px rgba(178, 30, 34, 0.12);
+}
+.rd-readout { display: flex; flex-direction: column; align-items: center; margin-top: -0.2rem; }
+.rd-readout strong { font-family: var(--serif, inherit); font-weight: 600; font-size: 2.1rem; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: lining-nums tabular-nums; }
+.rd-readout strong small { font-size: 0.5em; font-weight: 600; color: var(--muted); }
+.rd-readout span { color: var(--muted); font-size: 0.86rem; }
+.rd-left { text-align: center; margin: 0.55rem 0 0.1rem; font-weight: 650; color: var(--tint-green-text); }
+.rd-left.is-warn { color: var(--tint-amber-text); }
+.rd-left.is-over { color: var(--tint-red-text); }
+
+.rd-bars { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.6rem; align-items: end; height: 210px; padding: 0.4rem 0.2rem 0; }
+.rd-limit-line { position: absolute; left: 0; right: 0; bottom: calc(1.5rem + (210px - 1.5rem - 1.7rem - 0.4rem) * 0.8 + 0.2rem); border-top: 2px dashed rgba(178, 30, 34, 0.45); pointer-events: none; z-index: 1; }
+.rd-limit-line em { position: absolute; right: 0; top: -1.15rem; font-style: normal; font-size: 0.68rem; font-weight: 750; color: rgba(178, 30, 34, 0.75); background: var(--paper, #fffaf7); padding: 0 0.25rem; border-radius: 4px; }
+.rd-bar { display: grid; grid-template-rows: 1.7rem 1fr 1.5rem; height: 100%; text-decoration: none; color: inherit; border-radius: 10px; }
+a.rd-bar:hover .rd-bar-fill { filter: brightness(1.06) saturate(1.1); }
+a.rd-bar:focus-visible { outline: 2px solid rgba(168, 38, 59, 0.55); outline-offset: 3px; }
+.rd-bar-val { align-self: end; text-align: center; font-size: 0.74rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.rd-bar-track { position: relative; display: block; margin: 0 auto; width: min(46px, 80%); border-radius: 8px 8px 3px 3px; background: rgba(122, 32, 48, 0.06); box-shadow: inset 0 0 0 1px rgba(122, 32, 48, 0.08); }
+.rd-bar-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 8px 8px 3px 3px; background: linear-gradient(180deg, #e7a3ad, #c76a7a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.rd-bar.is-warn .rd-bar-fill { background: linear-gradient(180deg, #f2c76d, #d08a1c); }
+.rd-bar.is-over .rd-bar-fill { background: linear-gradient(180deg, #e2585c, #b21e22); }
+.rd-bar-label { text-align: center; font-size: 0.78rem; font-weight: 700; padding-top: 0.3rem; color: var(--muted); }
+.rd-bar.is-current .rd-bar-label { color: var(--ink, #2a1519); }
+.rd-bar.is-current .rd-bar-track { box-shadow: inset 0 0 0 1px rgba(122, 32, 48, 0.08), 0 0 0 2px rgba(168, 38, 59, 0.22); }
+.rd-hist-note { margin: 0.55rem 0 0; }
+
+.rd-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rd-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem; }
+.rd-lists > .card { margin: 0; min-width: 0; }
+.rd-card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.4rem; }
+.rd-card-head h2 { margin: 0; }
+
+@media (max-width: 1100px) {
+    .rd-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rd-lists { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) {
+    .rd-grid { grid-template-columns: 1fr; }
+    .rd-bars { height: 190px; gap: 0.35rem; }
+    .rd-limit-line { bottom: calc(1.5rem + (190px - 1.5rem - 1.7rem - 0.4rem) * 0.8 + 0.2rem); }
+    .rd-bar-val { font-size: 0.66rem; }
+}
+@media (max-width: 420px) {
+    .rd-tiles { grid-template-columns: 1fr 1fr; }
+    .rd-readout strong { font-size: 1.8rem; }
+}
+</style>
+{% endblock %}

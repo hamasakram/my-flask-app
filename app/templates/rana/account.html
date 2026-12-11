@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Account Settings — {{ account.name }}{% endblock %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+<div class="page-header">
+    <div>
+        <h1>Account Settings</h1>
+        <p class="page-subtitle">{{ account.name }} — the markup added to every base rate, the monthly limit, and any amount already owed before these records started.</p>
+    </div>
+</div>
+
+<div class="ra-grid">
+    <div class="card highlight-card">
+        <h2>{{ account.name }}</h2>
+        {% if current_user.can_edit() %}
+        <form method="POST" class="form-grid" id="ra-form">
+            <div class="form-group full-width">
+                <label for="name">Account name</label>
+                <input type="text" id="name" name="name" value="{{ account.name }}" maxlength="120" required>
+            </div>
+            <div class="form-group">
+                <label for="markup_percent">Markup on base rate (%)</label>
+                <input type="number" id="markup_percent" name="markup_percent" value="{{ '%g' % account.markup_percent }}" step="0.01" min="0" max="100" required inputmode="decimal">
+                <small class="field-note">Rate charged = base rate × <strong data-ra-mult>{{ '%g' % account.multiplier }}</strong>. A change applies to new purchases only — saved purchases keep the % they were bought at.</small>
+            </div>
+            <div class="form-group">
+                <label for="monthly_limit_kg">Monthly limit (KG)</label>
+                <input type="number" id="monthly_limit_kg" name="monthly_limit_kg" value="{{ '%g' % account.monthly_limit_kg }}" step="0.001" min="1" required inputmode="decimal">
+                <small class="field-note"><span data-ra-tons>{{ (account.monthly_limit_kg / 1000)|kg }}</span> tons per calendar month. Going over is allowed, with a warning.</small>
+            </div>
+            <div class="form-group">
+                <label for="opening_balance">Opening balance (₨)</label>
+                <input type="number" id="opening_balance" name="opening_balance" value="{{ '%.2f' % account.opening_balance if account.opening_balance else '' }}" step="0.01" inputmode="decimal" placeholder="0.00">
+                <small class="field-note">Amount already owed to {{ account.name }} before the first purchase recorded here. Use a minus amount for an advance already paid. Leave empty if none.</small>
+            </div>
+            <div class="form-group">
+                <label for="opening_date">Opening balance as on</label>
+                <input type="date" id="opening_date" name="opening_date" value="{{ account.opening_date.isoformat() if account.opening_date else '' }}">
+                <small class="field-note">Optional — the date the opening balance was taken.</small>
+            </div>
+            <div class="form-group full-width">
+                <label for="notes">Notes</label>
+                <textarea id="notes" name="notes" rows="3" placeholder="Account number, contact person, terms…">{{ account.notes or '' }}</textarea>
+            </div>
+            <div class="form-actions full-width">
+                <button type="submit" class="btn btn-primary">Save settings</button>
+            </div>
+        </form>
+        {% else %}
+        <dl class="ra-kv">
+            <div><dt>Markup on base rate</dt><dd>{{ account.markup_label }} (base rate × {{ '%g' % account.multiplier }})</dd></div>
+            <div><dt>Monthly limit</dt><dd>{{ account.monthly_limit_kg|kg }} kg</dd></div>
+            <div><dt>Opening balance</dt><dd>₨{{ account.opening_balance|money }}{% if account.opening_date %} as on {{ account.opening_date.strftime('%d-%m-%Y') }}{% endif %}</dd></div>
+            {% if account.notes %}<div><dt>Notes</dt><dd>{{ account.notes }}</dd></div>{% endif %}
+        </dl>
+        {% endif %}
+    </div>
+
+    <aside class="card ra-example" aria-label="How the rate is worked out">
+        <h2>How a purchase is worked out</h2>
+        <p class="rd-muted">Example: 1,000 kg at a base rate of ₨300</p>
+        <table class="data-table ra-calc">
+            <tbody>
+                <tr><td>Base rate</td><td class="num">₨<span data-ra-base>300.00</span> / kg</td></tr>
+                <tr><td>Rate with <span data-ra-pct>{{ account.markup_label }}</span></td><td class="num">₨<span data-ra-rate>{{ (300 * account.multiplier)|money }}</span> / kg</td></tr>
+                <tr><td>Base amount (1,000 kg)</td><td class="num">₨<span data-ra-amt>300,000.00</span></td></tr>
+                <tr><td><span data-ra-pct>{{ account.markup_label }}</span> on it</td><td class="num">₨<span data-ra-mk>{{ (300000 * account.markup_percent / 100)|money }}</span></td></tr>
+                <tr class="ra-total"><td>Total owed</td><td class="num">₨<span data-ra-total>{{ (300000 * account.multiplier)|money }}</span></td></tr>
+            </tbody>
+        </table>
+    </aside>
+</div>
+
+<style>
+.ra-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.1rem; align-items: start; }
+.ra-grid > .card { margin: 0; }
+.rd-muted { color: var(--muted); font-size: 0.88rem; }
+.ra-calc td { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.ra-calc .ra-total td { font-weight: 800; border-top: 2px solid rgba(122, 32, 48, 0.28); }
+.ra-kv { display: grid; gap: 0.55rem; margin: 0; }
+.ra-kv div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px dashed rgba(122, 32, 48, 0.18); padding-bottom: 0.4rem; }
+.ra-kv dt { color: var(--muted); }
+.ra-kv dd { margin: 0; font-weight: 650; text-align: right; }
+@media (max-width: 960px) { .ra-grid { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const pct = document.getElementById('markup_percent');
+    const limit = document.getElementById('monthly_limit_kg');
+    if (!pct) return;
+    const fmt = (v) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function update() {
+        const p = parseFloat(pct.value) || 0;
+        const mult = 1 + p / 100;
+        const label = (Math.round(p * 100) / 100) + '%';
+        document.querySelectorAll('[data-ra-pct]').forEach((el) => { el.textContent = label; });
+        const multEl = document.querySelector('[data-ra-mult]');
+        if (multEl) multEl.textContent = (Math.round(mult * 10000) / 10000).toString();
+        document.querySelector('[data-ra-rate]').textContent = fmt(300 * mult);
+        document.querySelector('[data-ra-mk]').textContent = fmt(300000 * p / 100);
+        document.querySelector('[data-ra-total]').textContent = fmt(300000 * mult);
+        const tons = document.querySelector('[data-ra-tons]');
+        if (tons && limit) tons.textContent = ((parseFloat(limit.value) || 0) / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 });
+    }
+    pct.addEventListener('input', update);
+    limit?.addEventListener('input', update);
+})();
+</script>
+{% endblock %}

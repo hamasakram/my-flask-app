@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% import "rana/_purchase_form.html" as pf with context %}
+{% block title %}Purchases — {{ account.name }}{% endblock %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{{ pf.styles() }}
+<div class="page-header gk-head">
+    <div>
+        <span class="gk-eyebrow gk-rana">{{ account.name }}</span>
+        <h1>Purchases — {{ account.name }}</h1>
+        <p class="page-subtitle">Base rate + {{ account.markup_label }} · up to {{ account.monthly_limit_kg|kg }} kg a month</p>
+    </div>
+    <div class="page-header-actions header-actions">
+        <a href="{{ url_for('rana.monthly') }}" class="btn btn-secondary">Monthly Limit</a>
+        <a href="{{ url_for('rana.purchases_pdf', month=month_value) }}" class="btn btn-secondary" target="_blank">PDF</a>
+    </div>
+</div>
+
+{{ pf.limit_strip(account, this_month, this_month_label) }}
+
+{% if current_user.can_edit() %}
+<div class="card highlight-card gk-form-card">
+    <h2>Add Purchase</h2>
+    <p class="field-note gk-intro">Type the <strong>base rate</strong> — the {{ account.markup_label }} is added automatically (base rate × {{ '%g'|format(account.multiplier) }}). The month's KG is checked against the {{ account.monthly_limit_kg|kg }} kg limit as you type.</p>
+    {{ pf.form(account, usage_json, item_names, return_month=month_value) }}
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="gk-card-head">
+        <div>
+            <h2>{{ heading }} <span class="gk-count">{{ sums.count }}</span>
+                {% if month_status and month_status.is_over %}<span class="chip chip-red rp-chip-over">{{ month_status.over|kg }} kg over limit</span>{% endif %}
+            </h2>
+            {% if month_status %}
+            <p class="field-note">{{ month_status.used|kg }} kg of {{ month_status.limit|kg }} kg ·
+                {% if month_status.is_over %}<span class="gk-neg">{{ month_status.over|kg }} kg over</span>{% else %}{{ month_status.remaining|kg }} kg left{% endif %}</p>
+            {% else %}
+            <p class="field-note">Every purchase through the account</p>
+            {% endif %}
+        </div>
+        <div class="rp-month-nav">
+            {% if prev_month %}<a class="btn btn-secondary btn-sm" href="{{ url_for('rana.purchases', month=prev_month) }}" aria-label="Previous month">‹</a>{% endif %}
+            <form method="GET" action="{{ url_for('rana.purchases') }}">
+                <input type="month" name="month" value="{{ month_value if selected else '' }}" aria-label="Month" onchange="this.form.submit()">
+                <noscript><button type="submit" class="btn btn-secondary btn-sm">Show</button></noscript>
+            </form>
+            {% if next_month %}<a class="btn btn-secondary btn-sm" href="{{ url_for('rana.purchases', month=next_month) }}" aria-label="Next month">›</a>{% endif %}
+            <a class="btn btn-secondary btn-sm {{ 'is-current' if not selected }}" href="{{ url_for('rana.purchases', month='all') }}">All months</a>
+        </div>
+    </div>
+
+    {% set can_edit = current_user.can_edit() %}
+    <div class="table-scroll gk-table">
+    <table class="data-table rp-table">
+        <thead>
+            <tr>
+                {% if can_edit %}<th class="rp-col-edit">Edit</th>{% endif %}
+                <th>Date</th>
+                <th>Item</th>
+                <th>Size</th>
+                <th>Bill No.</th>
+                <th class="num">KG</th>
+                <th class="num">Base Rate</th>
+                <th class="num">Rate + {{ account.markup_label }}</th>
+                <th class="num">Base Amount</th>
+                <th class="num">{{ account.markup_label }} Amount</th>
+                <th class="num">Total</th>
+                <th>Notes</th>
+                {% if can_edit %}<th>Delete</th>{% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in purchases %}
+            <tr>
+                {% if can_edit %}<td class="table-actions rp-col-edit"><a href="{{ url_for('rana.edit_purchase', purchase_id=p.id) }}" class="btn btn-sm btn-secondary">Edit</a></td>{% endif %}
+                <td class="gk-date">{{ p.purchase_date.strftime('%d-%m-%Y') }}</td>
+                <td class="rp-item"><strong>{{ p.item_name }}</strong></td>
+                <td class="rp-nowrap">{{ p.size or '—' }}</td>
+                <td class="rp-nowrap">{{ p.bill_no or '—' }}</td>
+                <td class="num">{{ p.quantity_kg|kg }}</td>
+                <td class="num">{{ p.base_rate|money }}</td>
+                <td class="num">{{ p.rate_with_markup|money }}{% if p.markup_percent != account.markup_percent %}<span class="rp-sub">at {{ p.markup_label }}</span>{% endif %}</td>
+                <td class="num">₨ {{ p.base_amount|money }}</td>
+                <td class="num rp-markup">₨ {{ p.markup_amount|money }}</td>
+                <td class="num rp-total">₨ {{ p.total_amount|money }}</td>
+                <td class="rp-notes">{{ p.notes or '—' }}</td>
+                {% if can_edit %}
+                <td class="table-actions">
+                    <form method="POST" action="{{ url_for('rana.delete_purchase', purchase_id=p.id) }}" class="inline-action-form"
+                          data-confirm="Delete this purchase ({{ p.item_name }}, {{ p.quantity_kg|kg }} kg) permanently?"
+                          onsubmit="return confirm(this.dataset.confirm);">
+                        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                    </form>
+                </td>
+                {% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 13 if can_edit else 11 }}" class="empty"><div class="gk-empty"><strong>No purchases {{ 'in ' ~ heading if selected else 'yet' }}</strong><span>Purchases through {{ account.name }} appear here.</span></div></td></tr>
+            {% endfor %}
+        </tbody>
+        {% if purchases %}
+        <tfoot>
+            <tr>
+                {% if can_edit %}<td></td>{% endif %}
+                <td colspan="4">Total · {{ sums.count }} purchase{{ '' if sums.count == 1 else 's' }}</td>
+                <td class="num">{{ sums.kg|kg }}</td>
+                <td></td>
+                <td></td>
+                <td class="num">₨ {{ sums.base|money }}</td>
+                <td class="num rp-markup">₨ {{ sums.markup|money }}</td>
+                <td class="num rp-total">₨ {{ sums.total|money }}</td>
+                <td></td>
+                {% if can_edit %}<td></td>{% endif %}
+            </tr>
+        </tfoot>
+        {% endif %}
+    </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ pf.script() }}
+{% endblock %}

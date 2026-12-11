@@ -1,0 +1,167 @@
+{#- Rana Enterprises — payment form fields + the shared look of the payments and ledger pages.
+    {% from "rana/_payment_form.html" import rp_styles, payment_fields, method_chip with context %} -#}
+
+{% macro method_chip(method) -%}
+{%- set chip = {'Bank Transfer': 'chip-blue', 'Cheque': 'chip-violet', 'Cash': 'chip-green', 'Online': 'chip-amber'} -%}
+<span class="chip {{ chip.get(method, 'chip-gray') }}">{{ method }}</span>
+{%- endmacro %}
+
+{% macro bal_cell(value) -%}
+{%- if value > 0.004 -%}<span class="rl-bal"><span class="gk-cur">₨</span>{{ value|money }}<small>payable</small></span>
+{%- elif value < -0.004 -%}<span class="rl-bal is-adv">(<span class="gk-cur">₨</span>{{ (value|abs)|money }})<small>advance</small></span>
+{%- else -%}<span class="rl-bal"><span class="gk-cur">₨</span>0.00<small>settled</small></span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro payment_fields(payment=None, methods=(), paid_from_options=(), today=None, balance=None) %}
+<div class="form-group">
+    <label for="payment_date">Payment Date</label>
+    <input type="date" id="payment_date" name="payment_date" required
+           value="{{ payment.payment_date.isoformat() if payment else (today.isoformat() if today else '') }}">
+</div>
+<div class="form-group">
+    <label for="amount">Amount Paid (₨)</label>
+    <input type="number" id="amount" name="amount" step="0.01" min="0.01" inputmode="decimal" required
+           placeholder="0.00" value="{{ ('%.2f' % payment.amount) if payment else '' }}"
+           {% if balance is not none %}data-balance="{{ balance }}"{% endif %}>
+    {% if balance is not none %}<small class="field-note rp-after" data-after hidden></small>{% endif %}
+</div>
+<div class="form-group">
+    <label for="method">How It Was Paid</label>
+    <select id="method" name="method" required>
+        {% for m in methods %}
+        <option value="{{ m }}" {% if (payment and payment.method == m) or (not payment and loop.first) %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+    </select>
+</div>
+<div class="form-group">
+    <label for="paid_from">Paid From <span class="rp-opt">optional</span></label>
+    <input type="text" id="paid_from" name="paid_from" maxlength="120" list="rp-paid-from" autocomplete="off"
+           placeholder="e.g. Meezan Bank" value="{{ payment.paid_from or '' if payment else '' }}">
+    <datalist id="rp-paid-from">
+        {% for name in paid_from_options %}<option value="{{ name }}">{% endfor %}
+    </datalist>
+</div>
+<div class="form-group">
+    <label for="reference">Reference / Cheque No. <span class="rp-opt">optional</span></label>
+    <input type="text" id="reference" name="reference" maxlength="80" autocomplete="off"
+           placeholder="Cheque or transaction no." value="{{ payment.reference or '' if payment else '' }}">
+</div>
+<div class="form-group">
+    <label for="proof">{% if payment and payment.has_proof %}Replace Proof{% else %}Proof (screenshot / PDF){% endif %} <span class="rp-opt">optional</span></label>
+    <input type="file" id="proof" name="proof" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.pdf">
+    {% if payment and payment.has_proof %}
+    <div class="rp-proof-now">
+        <a href="{{ url_for('rana.payment_file', payment_id=payment.id) }}" target="_blank" rel="noopener">View current proof</a>
+        <label class="rp-check"><input type="checkbox" name="remove_proof" value="1"> Remove proof</label>
+    </div>
+    {% endif %}
+</div>
+<div class="form-group full-width">
+    <label for="notes">Notes <span class="rp-opt">optional</span></label>
+    <textarea id="notes" name="notes" rows="2" placeholder="Anything to remember about this payment">{{ payment.notes or '' if payment else '' }}</textarea>
+</div>
+{% endmacro %}
+
+{% macro rp_styles() %}
+<style>
+.gk-mod-rana { --gk-ink: #8a3f07; --gk-wash: rgba(217, 119, 6, 0.14); --gk-ring: rgba(180, 83, 9, 0.30); --gk-dot: #b45309; }
+.rp-opt { margin-left: 0.3rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; text-transform: none; color: var(--muted); }
+.rp-after { margin-top: 0.3rem; font-weight: 600; }
+.rp-after[hidden] { display: none !important; }
+.rp-after.is-advance { color: var(--tint-green-text); }
+.rp-after.is-due { color: var(--tint-red-text); }
+.rp-proof-now { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.45rem; font-size: 0.85rem; }
+.rp-check { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 0.82rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); cursor: pointer; }
+.rp-check input { width: auto; min-height: 0; margin: 0; }
+
+/* balance strip */
+.rp-tiles { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
+.rp-tiles .stat-value.gk-money { font-family: var(--serif, inherit); font-weight: 600; letter-spacing: -0.01em; }
+.rp-tiles .rp-balance .stat-value.gk-money { font-size: 1.85rem; }
+.rp-tag { display: inline-block; margin-left: 0.35rem; padding: 0.08rem 0.5rem; border-radius: 999px; font: 700 0.66rem/1.5 var(--font, inherit); letter-spacing: 0.08em; text-transform: uppercase; vertical-align: middle; }
+.rp-tag-due { background: var(--tint-red); color: var(--tint-red-text); box-shadow: inset 0 0 0 1px var(--tint-red-border); }
+.rp-tag-adv { background: var(--tint-green); color: var(--tint-green-text); box-shadow: inset 0 0 0 1px var(--tint-green-border); }
+.rp-tag-ok { background: var(--tint-gray); color: var(--tint-gray-text); box-shadow: inset 0 0 0 1px var(--tint-gray-border); }
+
+/* account-book page (payments list + ledger) */
+.card.rp-book {
+    --lb-rule: rgba(64, 104, 160, 0.17);
+    --lb-red: rgba(186, 38, 56, 0.42);
+    --lb-col: rgba(186, 38, 56, 0.13);
+    position: relative;
+    padding-left: 2.45rem;
+    border-radius: 6px 16px 16px 6px;
+    background: var(--grain, none), linear-gradient(90deg, rgba(90, 25, 35, 0.09) 0, rgba(90, 25, 35, 0) 12px), linear-gradient(180deg, #fffdf8 0%, #fcf5ec 100%) !important;
+    box-shadow: inset 4px 0 0 rgba(107, 30, 43, 0.8), var(--paper-shadow, 0 2px 10px rgba(0, 0, 0, 0.06));
+}
+.card.rp-book::before { content: ""; position: absolute; top: 0; bottom: 0; left: 1.3rem; width: 3px; border-left: 1px solid var(--lb-red); border-right: 1px solid var(--lb-red); pointer-events: none; }
+.rp-book .gk-card-head h2 { font-family: var(--serif, inherit); font-weight: 600; font-size: 1.3rem; }
+.rp-kicker { display: block; margin-bottom: 0.15rem; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--rose-italic, #a8263b); }
+.rp-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -0.35rem; padding: 0 0.35rem 0.2rem; }
+.rp-book .data-table { min-width: 100%; }
+.rp-book .data-table th { background: var(--grain, none), #fdf7ef !important; color: var(--leather-2, #4c121c) !important; border-bottom: 3px double var(--lb-red) !important; letter-spacing: 0.09em; white-space: nowrap; }
+.rp-book .data-table thead tr:first-child th { border-radius: 0 !important; }
+.rp-book .data-table td { border-bottom: 1px solid var(--lb-rule) !important; vertical-align: top; }
+.rp-book .data-table tbody tr:nth-child(even) { background: transparent; }
+.rp-book .data-table tbody tr:hover td { background: rgba(255, 233, 190, 0.32) !important; }
+.rp-book .data-table th.num, .rp-book .data-table td.num { border-left: 1px solid var(--lb-col); }
+.rp-book .data-table tfoot td {
+    background: transparent !important;
+    border-top: 1px solid rgba(42, 21, 25, 0.5) !important;
+    border-bottom: 3px double rgba(42, 21, 25, 0.55) !important;
+    font-family: var(--serif, inherit); font-size: 1rem; font-weight: 600; color: var(--ink, #2a1519);
+    padding-top: 0.75rem; padding-bottom: 0.7rem;
+}
+.rp-book .data-table tfoot .gk-cur { font-family: var(--font, inherit); }
+.rp-book .empty { font-style: italic; text-align: center; color: var(--muted); padding: 1.4rem 0.5rem; }
+.rp-amt { font-weight: 700; color: var(--tint-green-text); }
+.rp-due { font-weight: 650; color: var(--tint-red-text); }
+.rp-col-edit { width: 1%; white-space: nowrap; }
+.rp-sub { display: block; margin-top: 0.15rem; font-size: 0.78rem; color: var(--muted); line-height: 1.35; }
+.rp-proof { font-weight: 650; white-space: nowrap; }
+
+/* month filter */
+.rp-filter { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0; }
+.rp-filter label { margin: 0; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.rp-filter select { width: auto; min-width: 11rem; }
+
+@media (max-width: 860px) {
+    .card.rp-book { padding-left: 1.6rem; }
+    .card.rp-book::before { left: 0.75rem; }
+    .rp-filter { width: 100%; }
+    .rp-filter select { flex: 1 1 auto; min-width: 0; }
+    .rp-tiles .rp-balance .stat-value.gk-money { font-size: 1.55rem; }
+}
+@media print {
+    .rp-no-print { display: none !important; }
+    .card.rp-book { box-shadow: none; padding-left: 0.5rem; }
+    .card.rp-book::before { display: none; }
+}
+</style>
+{% endmacro %}
+
+{% macro after_payment_script() %}
+<script>
+(function () {
+    var amount = document.querySelector('input[name="amount"][data-balance]');
+    var out = document.querySelector('[data-after]');
+    if (!amount || !out) return;
+    var balance = parseFloat(amount.getAttribute('data-balance')) || 0;
+    var fmt = function (v) { return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    function update() {
+        var paid = parseFloat(amount.value);
+        if (!(paid > 0)) { out.hidden = true; return; }
+        var after = Math.round((balance - paid) * 100) / 100;
+        out.hidden = false;
+        out.classList.toggle('is-advance', after < 0);
+        out.classList.toggle('is-due', after > 0);
+        out.textContent = after > 0 ? 'Still payable after this: ₨ ' + fmt(after)
+            : after < 0 ? 'Paid in advance after this: ₨ ' + fmt(-after)
+            : 'Account settled after this payment';
+    }
+    amount.addEventListener('input', update);
+    update();
+})();
+</script>
+{% endmacro %}

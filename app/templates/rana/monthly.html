@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% import "rana/_purchase_form.html" as pf with context %}
+{% block title %}Monthly Limit — {{ account.name }}{% endblock %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{{ pf.styles() }}
+<style>
+.rm-table td.rm-month a { font-weight: 700; }
+.rm-table td.rm-month .chip { margin-left: 0.35rem; }
+.rm-table td.rm-bar { min-width: 8rem; }
+.rm-table tr.is-over td { background: rgba(196, 58, 70, 0.06); }
+.rm-years { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+.rm-year { padding: 1rem 1.1rem; }
+.rm-year h3 { margin: 0 0 0.45rem; font-family: var(--serif, inherit); font-size: 1.35rem; font-weight: 600; }
+.rm-year dl { display: grid; gap: 0.25rem; margin: 0; }
+.rm-year dl > div { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.88rem; }
+.rm-year dt { color: var(--muted); }
+.rm-year dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+</style>
+<div class="page-header gk-head">
+    <div>
+        <span class="gk-eyebrow gk-rana">{{ account.name }}</span>
+        <h1>Monthly Limit</h1>
+        <p class="page-subtitle">Up to {{ account.monthly_limit_kg|kg }} kg ({{ (account.monthly_limit_kg / 1000)|kg }} tons) can be bought through {{ account.name }} each calendar month. Going over is allowed but shown in red.</p>
+    </div>
+    <div class="page-header-actions header-actions">
+        <a href="{{ url_for('rana.purchases') }}" class="btn btn-primary">Purchases</a>
+        <a href="{{ url_for('rana.purchases_pdf', month='all') }}" class="btn btn-secondary" target="_blank">PDF (all months)</a>
+    </div>
+</div>
+
+{% set current = months|selectattr('is_current')|first %}
+{% if current %}{{ pf.limit_strip(account, current.status, current.label) }}{% endif %}
+
+<div class="card">
+    <div class="gk-card-head">
+        <div>
+            <h2>Month by month <span class="gk-count">{{ months|length }}</span></h2>
+            <p class="field-note">Open a month to see its purchases.</p>
+        </div>
+    </div>
+    <div class="table-scroll gk-table">
+    <table class="data-table rp-table rm-table">
+        <thead>
+            <tr>
+                <th>Month</th>
+                <th class="num">Purchases</th>
+                <th class="num">KG Used</th>
+                <th class="num">Limit</th>
+                <th class="num">Left / Over</th>
+                <th>Used</th>
+                <th class="num">Base Amount</th>
+                <th class="num">{{ account.markup_label }} Amount</th>
+                <th class="num">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in months %}
+            {% set st = m.status %}
+            {% set cls = 'is-over' if st.is_over else ('is-near' if st.percent >= 85 else '') %}
+            <tr class="{{ 'is-over' if st.is_over }}">
+                <td class="rm-month"><a href="{{ url_for('rana.purchases', month=m.key) }}">{{ m.label }}</a>{% if m.is_current %}<span class="chip chip-blue">This month</span>{% endif %}</td>
+                <td class="num">{{ m.count }}</td>
+                <td class="num"><strong>{{ m.kg|kg }}</strong></td>
+                <td class="num">{{ st.limit|kg }}</td>
+                <td class="num">{% if st.is_over %}<span class="gk-neg"><strong>{{ st.over|kg }} over</strong></span>{% elif st.is_full %}<span class="rp-limit-left is-near">Full</span>{% else %}<span class="gk-pos">{{ st.remaining|kg }} left</span>{% endif %}</td>
+                <td class="rm-bar"><div class="rp-bar rp-bar-sm {{ cls }}" title="{{ st.percent }}%"><span style="--w: {{ [st.percent, 100]|min }}%"></span></div><span class="rp-sub">{{ st.percent }}%</span></td>
+                <td class="num">₨ {{ m.base|money }}</td>
+                <td class="num rp-markup">₨ {{ m.markup|money }}</td>
+                <td class="num rp-total">₨ {{ m.total|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+{% if years %}
+<div class="rm-years">
+    {% for y in years %}
+    <div class="card rm-year">
+        <h3>{{ y.year }}</h3>
+        <dl>
+            <div><dt>Months with purchases</dt><dd>{{ y.months }}</dd></div>
+            <div><dt>Purchases</dt><dd>{{ y.count }}</dd></div>
+            <div><dt>KG bought</dt><dd>{{ y.kg|kg }} kg</dd></div>
+            <div><dt>Months over the limit</dt><dd class="{{ 'gk-neg' if y.over_months }}">{{ y.over_months }}</dd></div>
+            <div><dt>Base amount</dt><dd>₨ {{ y.base|money }}</dd></div>
+            <div><dt>{{ account.markup_label }} amount</dt><dd>₨ {{ y.markup|money }}</dd></div>
+            <div><dt>Total</dt><dd>₨ {{ y.total|money }}</dd></div>
+        </dl>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

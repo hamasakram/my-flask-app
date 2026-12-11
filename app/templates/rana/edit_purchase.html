@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "rana/_purchase_form.html" as pf with context %}
+{% block title %}Edit Purchase — {{ account.name }}{% endblock %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{{ pf.styles() }}
+<div class="gk-edit">
+    <div class="page-header gk-head">
+        <div>
+            <span class="gk-eyebrow gk-rana">{{ account.name }}</span>
+            <h1>Edit Purchase</h1>
+            <p class="page-subtitle">{{ purchase.item_name }} · {{ purchase.purchase_date.strftime('%d-%m-%Y') }} · saved at base rate + {{ purchase.markup_label }}</p>
+        </div>
+        <div class="page-header-actions header-actions">
+            <a href="{{ url_for('rana.purchases', month=back_month) }}" class="btn btn-secondary">Back to Purchases</a>
+        </div>
+    </div>
+    <div class="card">
+        <p class="field-note gk-intro">Amounts are worked out again from the KG and base rate (+ {{ purchase.markup_label }}, the rate this purchase was saved with). The month check leaves out this purchase's old KG.</p>
+        {% call pf.form(account, usage_json, item_names, purchase=purchase, submit_label='Save Changes') %}
+            <a href="{{ url_for('rana.purchases', month=back_month) }}" class="btn btn-secondary">Cancel</a>
+        {% endcall %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ pf.script() }}
+{% endblock %}

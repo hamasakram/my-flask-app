@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% from "rana/_payment_form.html" import rp_styles, method_chip, bal_cell with context %}
+{% block title %}Account Ledger — {{ account.name }}{% endblock %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{{ rp_styles() }}
+<style>
+.rl-filter { display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap; }
+.rl-filter .form-group { margin: 0; min-width: 10rem; flex: 0 1 12rem; }
+.rl-filter .rl-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.rl-quick { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.rl-quick a { font-size: 0.8rem; }
+.rp-book .data-table td.rl-details { min-width: 15rem; max-width: 28rem; white-space: normal; line-height: 1.4; }
+.rl-title { font-weight: 650; color: var(--text); }
+.rl-line { display: block; font-size: 0.82rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.rl-extra { display: block; font-size: 0.78rem; color: var(--muted); }
+.rp-book tr.rl-start td { background: rgba(64, 104, 160, 0.06); font-style: italic; }
+.rp-book tr.rl-start td.num { font-style: normal; }
+.rp-book tr.rl-payment td { background: rgba(31, 122, 74, 0.045); }
+.rl-bal { font-weight: 700; white-space: nowrap; }
+.rl-bal.is-adv { color: var(--tint-green-text); }
+.rl-bal small { display: block; font-size: 0.66rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.rl-edit { margin-left: 0.4rem; font-size: 0.74rem; font-weight: 650; font-style: normal; }
+.rl-tiles .stat-card .stat-value.gk-money { font-size: 1.4rem; }
+@media (max-width: 860px) {
+    .rl-filter .form-group { flex: 1 1 9rem; min-width: 0; }
+    .rl-filter .rl-actions { width: 100%; }
+    .rl-filter .rl-actions .btn { flex: 1 1 auto; }
+}
+</style>
+
+{% set q = {} %}
+{% if date_from %}{% set _ = q.update({'from': date_from.isoformat()}) %}{% endif %}
+{% if date_to %}{% set _ = q.update({'to': date_to.isoformat()}) %}{% endif %}
+<div class="page-header gk-head">
+    <div>
+        <span class="gk-eyebrow gk-mod-rana">Rana Enterprises</span>
+        <h1>Account Ledger</h1>
+        <p class="page-subtitle">{{ account.name }} — every purchase (base rate + {{ account.markup_label }}) and payment, with the balance still owed after each one.</p>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('rana.ledger_pdf', **q) }}" class="btn btn-primary" target="_blank" rel="noopener">Statement PDF</a>
+        <a href="{{ url_for('rana.payments') }}" class="btn btn-secondary">Payments</a>
+    </div>
+</div>
+
+<div class="card rp-no-print">
+    <form method="GET" class="rl-filter" data-safe-submit="off">
+        <div class="form-group">
+            <label for="rl-from">From</label>
+            <input type="date" id="rl-from" name="from" value="{{ date_from.isoformat() if date_from else '' }}">
+        </div>
+        <div class="form-group">
+            <label for="rl-to">To</label>
+            <input type="date" id="rl-to" name="to" value="{{ date_to.isoformat() if date_to else '' }}">
+        </div>
+        <div class="rl-actions">
+            <button type="submit" class="btn btn-primary">Show</button>
+            {% if date_from or date_to %}<a href="{{ url_for('rana.ledger') }}" class="btn btn-secondary">Show everything</a>{% endif %}
+        </div>
+    </form>
+    {% set m_first = today.replace(day=1) %}
+    <div class="rl-quick">
+        <a href="{{ url_for('rana.ledger', **{'from': m_first.isoformat(), 'to': today.isoformat()}) }}" class="chip chip-gray">This month</a>
+        <a href="{{ url_for('rana.ledger', **{'from': today.replace(month=1, day=1).isoformat(), 'to': today.isoformat()}) }}" class="chip chip-gray">This year</a>
+        <a href="{{ url_for('rana.ledger') }}" class="chip chip-gray">Everything</a>
+    </div>
+</div>
+
+{% set closing = ledger.closing %}
+<div class="stats-grid rp-tiles rl-tiles">
+    <div class="stat-card">
+        <span class="stat-label">{{ ledger.start.label if ledger.start else 'Opening balance' }}</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ (ledger.opening|abs)|money }}</span></span>
+        <span class="stat-note">{% if ledger.opening < -0.004 %}paid in advance{% elif ledger.start and ledger.start.date %}as of {{ ledger.start.date.strftime('%d-%m-%Y') }}{% else %}at the start{% endif %}</span>
+    </div>
+    <div class="stat-card accent-orange">
+        <span class="stat-label">Purchases (incl. {{ account.markup_label }})</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ ledger.total_debit|money }}</span></span>
+        <span class="stat-note">{{ ledger.purchase_count }} purchase{{ '' if ledger.purchase_count == 1 else 's' }} · {{ ledger.total_kg|kg }} kg</span>
+    </div>
+    <div class="stat-card accent-green">
+        <span class="stat-label">Payments</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ ledger.total_credit|money }}</span></span>
+        <span class="stat-note">{{ ledger.payment_count }} payment{{ '' if ledger.payment_count == 1 else 's' }}</span>
+    </div>
+    <div class="stat-card rp-balance {{ 'accent-red' if closing > 0.004 else 'accent-green' }}">
+        <span class="stat-label">Closing balance
+            <span class="rp-tag {{ 'rp-tag-due' if closing > 0.004 else ('rp-tag-adv' if closing < -0.004 else 'rp-tag-ok') }}">{{ closing_label }}</span>
+        </span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ (closing|abs)|money }}</span></span>
+        <span class="stat-note">{% if date_to %}on {{ date_to.strftime('%d-%m-%Y') }}{% else %}as of today{% endif %}</span>
+    </div>
+</div>
+
+<div class="card rp-book">
+    <div class="gk-card-head">
+        <div>
+            <span class="rp-kicker">{{ account.name }} · account statement</span>
+            <h2>{% if date_from and date_to %}{{ date_from.strftime('%d %b %Y') }} – {{ date_to.strftime('%d %b %Y') }}{% elif date_from %}From {{ date_from.strftime('%d %b %Y') }}{% elif date_to %}Up to {{ date_to.strftime('%d %b %Y') }}{% else %}All records{% endif %}
+                <span class="gk-count">{{ ledger.rows|length }}</span></h2>
+        </div>
+    </div>
+    <div class="rp-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Details</th>
+                    <th class="num">Purchase (Dr)</th>
+                    <th class="num">Payment (Cr)</th>
+                    <th class="num">Balance</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if ledger.start %}
+                <tr class="rl-start">
+                    <td class="gk-date">{{ ledger.start.date.strftime('%d-%m-%Y') if ledger.start.date else '—' }}</td>
+                    <td>{{ ledger.start.label }}</td>
+                    <td class="rl-details"><span class="rl-extra">{{ ledger.start.note }}</span></td>
+                    <td class="num"></td>
+                    <td class="num"></td>
+                    <td class="num">{{ bal_cell(ledger.start.balance) }}</td>
+                </tr>
+                {% endif %}
+                {% for row in ledger.rows %}
+                <tr class="{{ 'rl-payment' if row.kind == 'payment' else 'rl-purchase' }}">
+                    <td class="gk-date">{{ row.date.strftime('%d-%m-%Y') }}</td>
+                    <td>{% if row.kind == 'purchase' %}<span class="chip chip-amber">Purchase</span>{% else %}<span class="chip chip-green">Payment</span>{% endif %}</td>
+                    <td class="rl-details">
+                        {% if row.kind == 'purchase' %}
+                        <span class="rl-title">{{ row.details.title }}</span>
+                        {% if current_user.can_edit() and purchase_edit %}<a class="rl-edit" href="{{ url_for('rana.edit_purchase', purchase_id=row.record.id) }}">Edit</a>{% endif %}
+                        <span class="rl-line">{{ row.details.line }}</span>
+                        {% else %}
+                        {{ method_chip(row.record.method) }}{% if row.record.paid_from %} <span class="rl-title">{{ row.record.paid_from }}</span>{% endif %}
+                        {% if current_user.can_edit() %}<a class="rl-edit" href="{{ url_for('rana.edit_payment', payment_id=row.record.id) }}">Edit</a>{% endif %}
+                        {% if row.record.has_proof %}<a class="rl-edit" href="{{ url_for('rana.payment_file', payment_id=row.record.id) }}" target="_blank" rel="noopener">Proof</a>{% endif %}
+                        {% if row.details.line %}<span class="rl-line">{{ row.details.line }}</span>{% endif %}
+                        {% endif %}
+                        {% if row.details.extra %}<span class="rl-extra">{{ row.details.extra }}</span>{% endif %}
+                    </td>
+                    <td class="num">{% if row.debit %}<span class="gk-cur">₨</span>{{ row.debit|money }}{% else %}<span class="gk-dash">—</span>{% endif %}</td>
+                    <td class="num">{% if row.credit %}<span class="rp-amt"><span class="gk-cur">₨</span>{{ row.credit|money }}</span>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
+                    <td class="num">{{ bal_cell(row.balance) }}</td>
+                </tr>
+                {% endfor %}
+                {% if not ledger.rows %}
+                <tr><td colspan="6" class="empty">No purchases or payments {{ 'in this period' if (date_from or date_to) else 'yet' }}</td></tr>
+                {% endif %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="3">Total · {{ ledger.purchase_count }} purchase{{ '' if ledger.purchase_count == 1 else 's' }} ({{ ledger.total_kg|kg }} kg), {{ ledger.payment_count }} payment{{ '' if ledger.payment_count == 1 else 's' }}</td>
+                    <td class="num"><span class="gk-cur">₨</span>{{ ledger.total_debit|money }}</td>
+                    <td class="num"><span class="gk-cur">₨</span>{{ ledger.total_credit|money }}</td>
+                    <td class="num">{{ bal_cell(closing) }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <p class="field-note">Balance = opening balance + purchases (base rate + {{ account.markup_label }}) − payments. Above zero is still payable to {{ account.name }}; marked <em>advance</em> when more has been paid than purchased.</p>
+</div>
+{% endblock %}

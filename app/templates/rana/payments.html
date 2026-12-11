@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "rana/_payment_form.html" import rp_styles, payment_fields, method_chip, after_payment_script with context %}
+{% block title %}Payments — {{ account.name }}{% endblock %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{{ rp_styles() }}
+<div class="page-header gk-head">
+    <div>
+        <span class="gk-eyebrow gk-mod-rana">Rana Enterprises</span>
+        <h1>Payments — {{ account.name }}</h1>
+        <p class="page-subtitle">Money paid to the account. Recorded here only — it is not added to the Bank Ledger.</p>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('rana.ledger') }}" class="btn btn-secondary">Account Ledger</a>
+        <a href="{{ url_for('rana.ledger_pdf') }}" class="btn btn-secondary" target="_blank" rel="noopener">Statement PDF</a>
+    </div>
+</div>
+
+{% set bal = totals.balance %}
+<div class="stats-grid rp-tiles">
+    <div class="stat-card accent-orange">
+        <span class="stat-label">Total purchased (incl. {{ account.markup_label }})</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ totals.purchased|money }}</span></span>
+        <span class="stat-note">{{ totals.purchase_count }} purchase{{ '' if totals.purchase_count == 1 else 's' }} · {{ totals.kg|kg }} kg{% if totals.opening %} · opening ₨ {{ totals.opening|money }}{% endif %}</span>
+    </div>
+    <div class="stat-card accent-green">
+        <span class="stat-label">Total paid</span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ totals.paid|money }}</span></span>
+        <span class="stat-note">{{ totals.payment_count }} payment{{ '' if totals.payment_count == 1 else 's' }}</span>
+    </div>
+    <div class="stat-card rp-balance {{ 'accent-red' if bal > 0.004 else 'accent-green' }}">
+        <span class="stat-label">Balance
+            <span class="rp-tag {{ 'rp-tag-due' if bal > 0.004 else ('rp-tag-adv' if bal < -0.004 else 'rp-tag-ok') }}">{{ balance_label }}</span>
+        </span>
+        <span class="stat-value gk-money"><span class="gk-cur">₨</span><span class="gk-amt">{{ (bal|abs)|money }}</span></span>
+        <span class="stat-note">{% if bal > 0.004 %}Still owed to {{ account.name }}{% elif bal < -0.004 %}Paid more than purchased so far{% else %}Nothing owed{% endif %}</span>
+    </div>
+</div>
+
+{% if current_user.can_edit() %}
+<div class="card highlight-card gk-form-card rp-no-print">
+    <h2>Add Payment</h2>
+    <p class="field-note gk-intro">Each payment lowers what is owed to {{ account.name }}. Attach the bank screenshot or cheque photo if you have one.</p>
+    <form method="POST" enctype="multipart/form-data" class="form-grid">
+        {{ payment_fields(None, methods, paid_from_options, today, totals.balance) }}
+        <div class="form-actions full-width">
+            <button type="submit" class="btn btn-primary">Save Payment</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<div class="card rp-book">
+    <div class="gk-card-head">
+        <div>
+            <span class="rp-kicker">{{ account.name }} · payments</span>
+            <h2>{{ period_label }} <span class="gk-count">{{ payments|length }}</span></h2>
+        </div>
+        <form method="GET" class="rp-filter rp-no-print" data-safe-submit="off">
+            <label for="rp-month">Show</label>
+            <select id="rp-month" name="month" onchange="this.form.submit()">
+                {% for value, label in month_options %}
+                <option value="{{ value }}" {% if value == month_value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+                <option value="all" {% if month_value == 'all' %}selected{% endif %}>All payments</option>
+            </select>
+            <noscript><button type="submit" class="btn btn-sm btn-secondary">Show</button></noscript>
+        </form>
+    </div>
+    <div class="rp-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    {% if current_user.can_edit() %}<th class="rp-col-edit">Edit</th>{% endif %}
+                    <th>Date</th>
+                    <th class="num">Amount</th>
+                    <th>Method</th>
+                    <th>Paid From</th>
+                    <th>Reference</th>
+                    <th>Proof</th>
+                    <th>Notes</th>
+                    {% if current_user.can_edit() %}<th class="rp-col-edit">Delete</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in payments %}
+                <tr>
+                    {% if current_user.can_edit() %}
+                    <td class="table-actions rp-col-edit"><a href="{{ url_for('rana.edit_payment', payment_id=p.id) }}" class="btn btn-sm btn-secondary">Edit</a></td>
+                    {% endif %}
+                    <td class="gk-date">{{ p.payment_date.strftime('%d-%m-%Y') }}</td>
+                    <td class="num rp-amt"><span class="gk-cur">₨</span>{{ p.amount|money }}</td>
+                    <td>{{ method_chip(p.method) }}</td>
+                    <td class="gk-text">{{ p.paid_from or '—' }}</td>
+                    <td>{{ p.reference or '—' }}</td>
+                    <td>{% if p.has_proof %}<a class="rp-proof" href="{{ url_for('rana.payment_file', payment_id=p.id) }}" target="_blank" rel="noopener">View</a>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
+                    <td class="gk-text-sm">{{ p.notes or '—' }}</td>
+                    {% if current_user.can_edit() %}
+                    <td class="table-actions rp-col-edit">
+                        <form method="POST" action="{{ url_for('rana.delete_payment', payment_id=p.id) }}" class="inline-action-form"
+                              onsubmit="return confirm('Delete this payment of ₨ {{ p.amount|money }} permanently?');">
+                            <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% else %}
+                <tr><td colspan="{{ 9 if current_user.can_edit() else 7 }}" class="empty">No payments {{ 'yet' if month_value == 'all' else 'in ' ~ period_label }}</td></tr>
+                {% endfor %}
+            </tbody>
+            {% if payments %}
+            <tfoot>
+                <tr>
+                    {% if current_user.can_edit() %}<td></td>{% endif %}
+                    <td>Total</td>
+                    <td class="num"><span class="gk-cur">₨</span>{{ period_total|money }}</td>
+                    <td colspan="{{ 6 if current_user.can_edit() else 5 }}"></td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ after_payment_script() }}
+{% endblock %}

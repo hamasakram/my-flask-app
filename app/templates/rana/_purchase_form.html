@@ -1,0 +1,253 @@
+{#- Rana Enterprises purchases: the new / edit form (with live base rate + 18% maths and the
+    monthly-limit check), the month limit strip and the page styles.
+        {% import "rana/_purchase_form.html" as pf with context %}
+        {{ pf.styles() }} … {{ pf.limit_strip(account, status, label) }} … {{ pf.form(account, usage_json, item_names) }}
+        {{ pf.script() }}  (in the scripts block)
+    The JS rounds exactly like services/rana_account.purchase_amounts. -#}
+
+{% macro styles() %}
+<style>
+.gk-rana { --gk-ink: #8a3f07; --gk-wash: rgba(217, 119, 6, 0.14); --gk-ring: rgba(180, 83, 9, 0.30); --gk-dot: #b45309; }
+
+/* ---- monthly limit strip ---- */
+.rp-limit { display: grid; gap: 0.55rem; padding: 1rem 1.2rem 1.05rem; }
+.rp-limit-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.35rem 1rem; }
+.rp-limit-title { margin: 0; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.rp-limit-title strong { color: var(--text); letter-spacing: 0.08em; }
+.rp-limit-figs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; }
+.rp-limit-used { font-family: var(--serif, inherit); font-size: 1.6rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: lining-nums tabular-nums; color: var(--text); }
+.rp-limit-used small { font-family: inherit; font-size: 0.55em; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.rp-limit-left { font-weight: 700; font-size: 0.9rem; color: var(--tint-green-text); }
+.rp-limit-left.is-near { color: var(--tint-amber-text); }
+.rp-limit-left.is-over { color: var(--tint-red-text); }
+.rp-bar { position: relative; height: 0.7rem; border-radius: 999px; overflow: hidden; background: rgba(120, 38, 50, 0.08); box-shadow: inset 0 1px 2px rgba(60, 20, 30, 0.18); }
+.rp-bar > span { position: absolute; inset: 0 auto 0 0; width: var(--w, 0%); max-width: 100%; border-radius: inherit;
+    background: linear-gradient(180deg, #4fae7c, #2f8a5a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.rp-bar.is-near > span { background: linear-gradient(180deg, #e9a23b, #c77a12); }
+.rp-bar.is-over > span { background: repeating-linear-gradient(135deg, #c43a46 0 10px, #a9222f 10px 20px); }
+.rp-bar-sm { height: 0.5rem; min-width: 6rem; }
+.rp-limit-note { margin: 0; font-size: 0.8rem; color: var(--muted); }
+
+/* ---- form read-outs ---- */
+.rp-form .rp-section { grid-column: 1 / -1; margin: 0.35rem 0 -0.1rem; display: flex; align-items: center; gap: 0.7rem;
+    font-size: 0.68rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #8a2a3a; }
+.rp-form .rp-section::after { content: ""; flex: 1; height: 1px; background: rgba(178, 30, 34, 0.18); }
+.rp-readouts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; }
+.rp-readout { display: grid; gap: 0.15rem; padding: 0.7rem 0.85rem 0.75rem; border-radius: 12px;
+    background: var(--paper, #fffaf7); box-shadow: inset 0 0 0 1px rgba(122, 32, 48, 0.14), 0 1px 0 rgba(255, 255, 255, 0.7); min-width: 0; }
+.rp-readout span { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.rp-readout output { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); overflow-wrap: anywhere; }
+.rp-readout small { font-size: 0.74rem; color: var(--muted); }
+.rp-readout.is-markup output { color: var(--tint-amber-text); }
+.rp-readout.is-total { box-shadow: inset 0 0 0 1.5px rgba(178, 30, 34, 0.32), 0 1px 0 rgba(255, 255, 255, 0.7); }
+.rp-readout.is-total output { font-family: var(--serif, inherit); font-size: 1.45rem; font-weight: 600; color: #7c1016; }
+
+.rp-check { grid-column: 1 / -1; display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.65rem 0.85rem; border-radius: 10px;
+    font-size: 0.88rem; line-height: 1.45; background: var(--tint-green); color: var(--tint-green-text); box-shadow: inset 0 0 0 1px var(--tint-green-border); }
+.rp-check[hidden] { display: none; }
+.rp-check::before { content: ""; flex: 0 0 auto; width: 0.55rem; height: 0.55rem; margin-top: 0.42rem; border-radius: 50%; background: currentColor; }
+.rp-check.is-near { background: var(--tint-amber); color: var(--tint-amber-text); box-shadow: inset 0 0 0 1px var(--tint-amber-border); }
+.rp-check.is-over { background: var(--tint-red); color: var(--tint-red-text); box-shadow: inset 0 0 0 1.5px var(--tint-red-border); font-weight: 600; }
+
+/* ---- table ---- */
+.rp-month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.rp-month-nav form { display: flex; gap: 0.45rem; align-items: center; margin: 0; }
+.rp-month-nav input[type="month"] { min-height: 2.4rem; width: 11.5rem; }
+.rp-month-nav .btn.is-current { box-shadow: var(--deboss, inset 0 1px 3px rgba(0, 0, 0, 0.15)); }
+.rp-table td.num, .rp-table th.num { white-space: nowrap; }
+.rp-table td.rp-item { min-width: 9rem; }
+.rp-table td.rp-nowrap { white-space: nowrap; }
+.rp-table td.rp-item strong { display: block; }
+.rp-table td.rp-markup { color: var(--tint-amber-text); }
+.rp-table td.rp-total { font-weight: 750; }
+.rp-table td.rp-notes { white-space: normal; min-width: 9rem; max-width: 18rem; font-size: 0.84rem; color: var(--muted); overflow-wrap: anywhere; }
+.rp-table tfoot td { font-weight: 750; }
+.rp-table .rp-col-edit { width: 1%; white-space: nowrap; }
+.rp-chip-over { margin-left: 0.4rem; }
+.rp-sub { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 500; }
+
+@media (max-width: 1100px) { .rp-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+    .rp-limit { padding: 0.9rem 0.95rem; }
+    .rp-limit-used { font-size: 1.35rem; }
+    .rp-readout output { font-size: 1.02rem; }
+    .rp-readout.is-total output { font-size: 1.2rem; }
+    .rp-month-nav { width: 100%; flex-wrap: wrap; }
+    .rp-month-nav form { flex: 1 1 0; min-width: 0; }
+    .rp-month-nav input[type="month"] { flex: 1 1 auto; width: 100%; min-width: 0; }
+    .rp-month-nav a.btn[aria-label] { flex: 0 0 2.75rem; min-height: 2.4rem; padding-left: 0; padding-right: 0; justify-content: center; }
+    .rp-month-nav a.btn:not([aria-label]) { flex: 1 1 100%; }
+}
+@media (max-width: 380px) { .rp-readouts { grid-template-columns: 1fr 1fr; gap: 0.5rem; } .rp-readout { padding: 0.6rem 0.65rem; } }
+@media print { .rp-month-nav, .rp-col-edit, .table-actions { display: none !important; } }
+</style>
+{% endmacro %}
+
+
+{% macro limit_strip(account, status, label, title='This month') %}
+{% set cls = 'is-over' if status.is_over else ('is-near' if status.percent >= 85 else '') %}
+<div class="card rp-limit" role="group" aria-label="{{ title }} limit">
+    <div class="rp-limit-top">
+        <p class="rp-limit-title">{{ title }} · <strong>{{ label }}</strong></p>
+        <span class="rp-limit-left {{ cls }}">
+            {% if status.is_over %}{{ status.over|kg }} kg OVER the limit
+            {% elif status.is_full %}Limit reached
+            {% else %}{{ status.remaining|kg }} kg left{% endif %}
+        </span>
+    </div>
+    <div class="rp-limit-figs">
+        <span class="rp-limit-used">{{ status.used|kg }} <small>of {{ status.limit|kg }} kg used</small></span>
+        <span class="rp-limit-note">{{ status.percent }}% · {{ (status.limit / 1000)|kg }} ton{{ '' if status.limit == 1000 else 's' }} a month</span>
+    </div>
+    <div class="rp-bar {{ cls }}" role="progressbar" aria-valuemin="0" aria-valuemax="{{ status.limit }}" aria-valuenow="{{ status.used }}"><span style="--w: {{ [status.percent, 100]|min }}%"></span></div>
+</div>
+{% endmacro %}
+
+
+{% macro form(account, usage_json, item_names, purchase=None, return_month=None, submit_label='Save Purchase') %}
+{% set pct = (purchase.markup_percent if purchase else account.markup_percent) %}
+<form method="POST" class="form-grid rp-form" id="rana-purchase-form"
+      data-usage='{{ usage_json }}' data-limit="{{ account.monthly_limit_kg }}" data-markup="{{ pct }}"
+      data-account="{{ account.name }}">
+    {% if return_month %}<input type="hidden" name="return_month" value="{{ return_month }}">{% endif %}
+    <div class="form-group">
+        <label for="purchase_date">Date</label>
+        <input type="date" id="purchase_date" name="purchase_date" required
+               value="{{ purchase.purchase_date.strftime('%Y-%m-%d') if purchase else '' }}">
+    </div>
+    <div class="form-group">
+        <label for="item_name">Item / Material</label>
+        <input type="text" id="item_name" name="item_name" required maxlength="150" list="rana-item-names" autocomplete="off"
+               value="{{ purchase.item_name if purchase else '' }}" placeholder="e.g. BOPP Plain, PET, Metalize">
+        <datalist id="rana-item-names">{% for name in item_names %}<option value="{{ name }}">{% endfor %}</datalist>
+    </div>
+    <div class="form-group">
+        <label for="size">Size <span class="field-hint">(optional)</span></label>
+        <input type="text" id="size" name="size" maxlength="60" value="{{ (purchase.size or '') if purchase else '' }}" placeholder="e.g. 620 mm / 18 mic">
+    </div>
+    <div class="form-group">
+        <label for="bill_no">Bill / Invoice No. <span class="field-hint">(optional)</span></label>
+        <input type="text" id="bill_no" name="bill_no" maxlength="60" value="{{ (purchase.bill_no or '') if purchase else '' }}">
+    </div>
+
+    <div class="rp-section">Quantity &amp; rate</div>
+    <div class="form-group">
+        <label for="quantity_kg">Quantity (KG)</label>
+        <input type="number" id="quantity_kg" name="quantity_kg" required step="0.001" min="0.001" inputmode="decimal"
+               value="{{ '%g'|format(purchase.quantity_kg) if purchase else '' }}" placeholder="0">
+    </div>
+    <div class="form-group">
+        <label for="base_rate">Base Rate / KG (₨)</label>
+        <input type="number" id="base_rate" name="base_rate" required step="0.0001" min="0.0001" inputmode="decimal"
+               value="{{ '%g'|format(purchase.base_rate) if purchase else '' }}" placeholder="0.00">
+        <small class="field-note">Rate before the {{ '%g'|format(pct) }}% is added</small>
+    </div>
+
+    <div class="rp-readouts" aria-live="polite">
+        <div class="rp-readout"><span>Rate + {{ '%g'|format(pct) }}%</span><output data-out="rate">0.00</output><small>Base rate × {{ '%g'|format(1 + pct / 100) }}</small></div>
+        <div class="rp-readout"><span>Base amount</span><output data-out="base">0.00</output><small>KG × base rate</small></div>
+        <div class="rp-readout is-markup"><span>{{ '%g'|format(pct) }}% amount</span><output data-out="markup">0.00</output><small>Added on top</small></div>
+        <div class="rp-readout is-total"><span>Total payable</span><output data-out="total">0.00</output><small>Owed to {{ account.name }}</small></div>
+    </div>
+    <div class="rp-check" data-month-check hidden></div>
+
+    <div class="form-group full-width">
+        <label for="notes">Notes <span class="field-hint">(optional)</span></label>
+        <textarea id="notes" name="notes" rows="2" placeholder="Party / job it was bought for, delivery details…">{{ (purchase.notes or '') if purchase else '' }}</textarea>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">{{ submit_label }}</button>
+        {{ caller() if caller is defined else '' }}
+    </div>
+</form>
+{% endmacro %}
+
+
+{% macro script() %}
+<script>
+(function () {
+    const form = document.getElementById('rana-purchase-form');
+    if (!form) return;
+    let usage = {};
+    try { usage = JSON.parse(form.dataset.usage || '{}') || {}; } catch (e) { usage = {}; }
+    const limit = parseFloat(form.dataset.limit) || 0;
+    const pct = parseFloat(form.dataset.markup) || 0;
+    const account = form.dataset.account || 'the account';
+    const $ = (id) => document.getElementById(id);
+    const out = (k) => form.querySelector('[data-out="' + k + '"]');
+    const check = form.querySelector('[data-month-check]');
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    // Exactly Python's round(x, n): round the double's exact decimal value, ties to even —
+    // so the live figures always match what the server saves (113,072.025 → .02, like Python).
+    function round(x, n) {
+        if (!isFinite(x)) return 0;
+        const neg = x < 0;
+        const parts = Math.abs(x).toFixed(100).split('.');
+        const frac = parts[1] || '';
+        const digits = parts[0] + frac.slice(0, n);
+        const next = frac.charAt(n) || '0';
+        const tail = frac.slice(n + 1).replace(/0+$/, '');
+        const odd = parseInt(digits.charAt(digits.length - 1), 10) % 2 === 1;
+        const up = next > '5' || (next === '5' && (tail.length > 0 || odd));
+        let scaled = BigInt(digits) + (up ? 1n : 0n);
+        const value = Number(scaled) / Math.pow(10, n);
+        return neg ? -value : value;
+    }
+    const money = (v) => round(v, 2).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const kg = (v) => v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+    const num = (id) => { const v = parseFloat(($(id) || {}).value); return isFinite(v) && v > 0 ? v : 0; };
+
+    // Default date: today in Pakistan (UTC+5), only on the new-purchase form.
+    const date = $('purchase_date');
+    if (date && !date.value) {
+        const pk = new Date(Date.now() + 5 * 3600 * 1000);
+        date.value = pk.toISOString().slice(0, 10);
+    }
+
+    function update() {
+        const q = num('quantity_kg');
+        const rate = num('base_rate');
+        const base = round(q * rate, 2);
+        const total = round(q * rate * (1 + pct / 100), 2);
+        out('rate').value = money(round(rate * (1 + pct / 100), 4));
+        out('base').value = money(base);
+        out('markup').value = money(round(total - base, 2));
+        out('total').value = money(total);
+
+        // Monthly limit check for the month of the chosen date.
+        const d = date && date.value ? date.value.split('-') : null;
+        if (!check) return;
+        if (!d || d.length < 2 || !limit) { check.hidden = true; return; }
+        const key = d[0] + '-' + d[1];
+        const label = MONTHS[parseInt(d[1], 10) - 1] + ' ' + d[0];
+        const used = round(parseFloat(usage[key]) || 0, 3);
+        const after = round(used + q, 3);
+        const left = round(limit - after, 3);
+        check.hidden = false;
+        check.classList.remove('is-near', 'is-over');
+        if (!q) {
+            // Nothing typed yet: just where the month stands.
+            const nowLeft = round(limit - used, 3);
+            if (nowLeft < 0) check.classList.add('is-over');
+            else if (used >= limit * 0.85) check.classList.add('is-near');
+            check.textContent = label + ': ' + kg(used) + ' kg bought so far · ' + (nowLeft < 0
+                ? kg(-nowLeft) + ' kg over the ' + kg(limit) + ' kg limit'
+                : (nowLeft === 0 ? 'limit reached' : kg(nowLeft) + ' kg left of ' + kg(limit) + ' kg'));
+            return;
+        }
+        if (left < 0) {
+            check.classList.add('is-over');
+            check.textContent = label + ': ' + kg(used) + ' kg used → ' + kg(after) + ' kg after this purchase — '
+                + kg(-left) + ' kg OVER the ' + kg(limit) + ' kg monthly limit of ' + account + '. You can still save.';
+        } else {
+            if (after >= limit * 0.85) check.classList.add('is-near');
+            check.textContent = label + ': ' + kg(used) + ' kg used → ' + kg(after) + ' kg after this purchase · '
+                + (left === 0 ? 'limit reached' : kg(left) + ' kg left of ' + kg(limit) + ' kg');
+        }
+    }
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    update();
+})();
+</script>
+{% endmacro %}
