@@ -250,21 +250,21 @@ body.has-lq-orbit main { padding-bottom: 92px; }
 
 /* decorative lens over the dashboard greeting (desktop) */
 .fd-head h1 { position: relative; }
-.lq-lens {
+.lq-glens {
     position: absolute; z-index: 2; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%;
     pointer-events: none; overflow: hidden; opacity: 0; transform: scale(0.7);
     transition: opacity 0.2s ease, transform 0.35s var(--lq-spring);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.95), inset 0 0 14px 2px rgba(255, 255, 255, 0.5), 0 0 0 1px rgba(122, 32, 48, 0.2), 0 10px 22px -10px rgba(60, 10, 20, 0.45);
     background: radial-gradient(circle at 50% 50%, #fffaf7 0%, #fbefea 70%, #f4e0da 100%);   /* opaque paper: hides the text underneath */
 }
-.lq-lens::after {                    /* glass gloss sits above the magnified copy */
+.lq-glens::after {                    /* glass gloss sits above the magnified copy */
     content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 1;
     background: radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 42%), radial-gradient(circle at 70% 85%, rgba(168, 38, 59, 0.08), transparent 55%);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.95), inset 0 -6px 14px -6px rgba(122, 32, 48, 0.18);
 }
-.lq-lens.is-on { opacity: 1; transform: scale(1); }
-.lq-lens-copy { position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; transform-origin: 0 0; pointer-events: none; }
+.lq-glens.is-on { opacity: 1; transform: scale(1); }
+.lq-glens-copy { position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; transform-origin: 0 0; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
-    .lq-scard, .lq-needle, .lq-orbit-item, .lq-orbit-fab, .lq-orbit-fab svg, .lq-loupe, .lq-lens { transition-duration: 0.01s !important; transition-delay: 0s !important; }
+    .lq-scard, .lq-needle, .lq-orbit-item, .lq-orbit-fab, .lq-orbit-fab svg, .lq-loupe, .lq-glens { transition-duration: 0.01s !important; transition-delay: 0s !important; }
 }

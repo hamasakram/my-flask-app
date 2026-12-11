@@ -44,7 +44,7 @@ select:where(:not([multiple], [size])):disabled { cursor: not-allowed; }
     position: fixed;
     z-index: 10050;
     min-width: 180px;
-    max-width: min(420px, calc(100vw - 16px));
+    max-width: min(460px, calc(100vw - 16px));
     padding: 6px;
     border-radius: 16px;
     background: var(--lq-glass);

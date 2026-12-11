@@ -214,16 +214,16 @@
             function build() {
                 if (!lens) {
                     lens = document.createElement('span');
-                    lens.className = 'lq-lens';
+                    lens.className = 'lq-glens';
                     lens.setAttribute('aria-hidden', 'true');
                     copy = document.createElement('span');
-                    copy.className = 'lq-lens-copy';
+                    copy.className = 'lq-glens-copy';
                     lens.appendChild(copy);
                     h.appendChild(lens);
                 }
                 // fresh copy each time (the greeting changes with the time of day)
                 var clone = h.cloneNode(true);
-                var inner = clone.querySelector('.lq-lens');
+                var inner = clone.querySelector('.lq-glens');
                 if (inner) { inner.remove(); }
                 copy.innerHTML = clone.innerHTML;
                 copy.style.width = h.clientWidth + 'px';

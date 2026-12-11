@@ -94,17 +94,21 @@
         var r = state.select.getBoundingClientRect();
         var vw = window.innerWidth, vh = window.innerHeight;
         var menu = state.menu;
-        var width = Math.max(r.width, 180);
-        width = Math.min(width, vw - 16, 420);
+        // At least as wide as the box; wider (up to 460px) when the option names are long,
+        // so e.g. "Bank — account no. — title" stays on one line.
+        menu.style.width = 'max-content';
+        var natural = menu.offsetWidth + 2;
+        var width = Math.max(r.width, 180, natural);
+        width = Math.min(width, vw - 16, 460);
         menu.style.width = width + 'px';
         var left = Math.min(Math.max(8, r.left), vw - width - 8);
         menu.style.left = left + 'px';
         var below = vh - r.bottom - 12, above = r.top - 12;
-        var natural = Math.min(state.list.scrollHeight + 12, 360);
-        var up = below < Math.min(natural, 220) && above > below;
+        var tall = Math.min(state.list.scrollHeight + 12, 360);
+        var up = below < Math.min(tall, 220) && above > below;
         var room = Math.max(120, (up ? above : below) - 6);
-        menu.style.maxHeight = Math.min(natural, room) + 'px';
-        state.list.style.maxHeight = (Math.min(natural, room) - 12) + 'px';
+        menu.style.maxHeight = Math.min(tall, room) + 'px';
+        state.list.style.maxHeight = (Math.min(tall, room) - 12) + 'px';
         menu.classList.toggle('is-up', up);
         if (up) { menu.style.top = ''; menu.style.bottom = (vh - r.top + 6) + 'px'; }
         else { menu.style.bottom = ''; menu.style.top = (r.bottom + 6) + 'px'; }
