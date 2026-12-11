@@ -60,10 +60,14 @@
         </div>
     </form>
     {% set m_first = today.replace(day=1) %}
-    <div class="rl-quick">
-        <a href="{{ url_for('rana.ledger', **{'from': m_first.isoformat(), 'to': today.isoformat()}) }}" class="chip chip-gray">This month</a>
-        <a href="{{ url_for('rana.ledger', **{'from': today.replace(month=1, day=1).isoformat(), 'to': today.isoformat()}) }}" class="chip chip-gray">This year</a>
-        <a href="{{ url_for('rana.ledger') }}" class="chip chip-gray">Everything</a>
+    {% set y_first = today.replace(month=1, day=1) %}
+    {% set q_month = date_from == m_first and date_to == today %}
+    {% set q_year = date_from == y_first and date_to == today %}
+    {% set q_all = not date_from and not date_to %}
+    <div class="rl-quick" data-lq-dock>
+        <a href="{{ url_for('rana.ledger', **{'from': m_first.isoformat(), 'to': today.isoformat()}) }}" class="chip chip-gray"{% if q_month %} aria-current="true"{% endif %}>This month</a>
+        <a href="{{ url_for('rana.ledger', **{'from': y_first.isoformat(), 'to': today.isoformat()}) }}" class="chip chip-gray"{% if q_year %} aria-current="true"{% endif %}>This year</a>
+        <a href="{{ url_for('rana.ledger') }}" class="chip chip-gray"{% if q_all %} aria-current="true"{% endif %}>Everything</a>
     </div>
 </div>
 

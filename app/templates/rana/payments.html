@@ -93,7 +93,7 @@
                     <td>{{ method_chip(p.method) }}</td>
                     <td class="gk-text">{{ p.paid_from or '—' }}</td>
                     <td>{{ p.reference or '—' }}</td>
-                    <td>{% if p.has_proof %}<a class="rp-proof" href="{{ url_for('rana.payment_file', payment_id=p.id) }}" target="_blank" rel="noopener">View</a>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
+                    <td class="lq-shot-cell">{% if p.has_proof %}{% if (p.screenshot_mimetype or '').startswith('image/') or (p.screenshot_filename or '').lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp')) %}<a href="{{ url_for('rana.payment_file', payment_id=p.id) }}" target="_blank" rel="noopener" class="lq-shot" title="Hover to magnify · click to open"><img src="{{ url_for('rana.payment_file', payment_id=p.id) }}" alt="Payment proof" loading="lazy" data-lq-loupe></a>{% endif %}<a class="rp-proof" href="{{ url_for('rana.payment_file', payment_id=p.id) }}" target="_blank" rel="noopener">View</a>{% else %}<span class="gk-dash">—</span>{% endif %}</td>
                     <td class="gk-text-sm">{{ p.notes or '—' }}</td>
                     {% if current_user.can_edit() %}
                     <td class="table-actions rp-col-edit">

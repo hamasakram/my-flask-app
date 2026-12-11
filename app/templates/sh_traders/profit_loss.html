@@ -90,6 +90,7 @@
         or use <em>Move to DT</em> / <em>Edit</em> on a single record to choose DT, Akram or Awais.
     </div>
     <form method="POST" action="{{ url_for('sh_main.profit_loss_move_to_dt') }}" class="inline-action-form"
+          data-lq-vault="All moved to DT" data-lq-vault-busy="Moving"
           onsubmit="return confirm('Move all {{ old_broker_count }} Hamas Broker record(s) to DT?');">
         <button type="submit" class="btn btn-primary btn-sm">Move all {{ old_broker_count }} to DT</button>
     </form>
@@ -179,7 +180,7 @@
                     <td class="num text-danger">{% if r.loss_amount %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.loss_amount) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                     <td class="pl-broker-cell"><span class="chip {{ r.broker_chip }}">{{ r.broker_label }}</span>
                         {% if r.broker == 'hamas' and current_user.can_edit() %}
-                        <form method="POST" action="{{ url_for('sh_main.profit_loss_move_to_dt') }}" class="inline-action-form pl-move-form">
+                        <form method="POST" action="{{ url_for('sh_main.profit_loss_move_to_dt') }}" class="inline-action-form pl-move-form" data-lq-vault="Moved to DT" data-lq-vault-busy="Moving">
                             <input type="hidden" name="record_id" value="{{ r.id }}">
                             <button type="submit" class="btn btn-sm btn-secondary" title="Change this record's broker to DT and work out the profit share">Move to DT</button>
                         </form>

@@ -11,11 +11,13 @@
 <div class="lbf" role="group" aria-label="Which bank accounts to include">
     <span class="lbf-label">Accounts</span>
     {% set _all_args = (request.view_args or {}).copy() %}{% set _ = _all_args.update(_lb_args) %}{% set _ = _all_args.pop('bank', None) %}
-    <a class="lbf-chip {% if not _lb_current %}is-on{% endif %}" href="{{ url_for(request.endpoint, **_all_args) }}">All banks</a>
+    <span class="lbf-dock" data-lq-dock data-lq-dock-items=".lbf-chip">
+    <a class="lbf-chip {% if not _lb_current %}is-on{% endif %}" href="{{ url_for(request.endpoint, **_all_args) }}"{% if not _lb_current %} aria-current="true"{% endif %}>All banks</a>
     {% for bank in banks %}
     {% set _one_args = (request.view_args or {}).copy() %}{% set _ = _one_args.update(_lb_args) %}{% set _ = _one_args.update({'bank': bank.id}) %}
-    <a class="lbf-chip {% if _lb_current == bank.id|string %}is-on{% endif %}" href="{{ url_for(request.endpoint, **_one_args) }}">{{ bank.name }}</a>
+    <a class="lbf-chip {% if _lb_current == bank.id|string %}is-on{% endif %}" href="{{ url_for(request.endpoint, **_one_args) }}"{% if _lb_current == bank.id|string %} aria-current="true"{% endif %}>{{ bank.name }}</a>
     {% endfor %}
+    </span>
 </div>
 <style>
 .lbf { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0 0 1rem; }

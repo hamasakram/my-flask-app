@@ -41,6 +41,12 @@
                 <small class="field-note">Leave blank to keep current file.</small>
                 <a href="{{ url_for('sh_main.view_gate_pass_screenshot', record_id=record.id) }}" target="_blank" class="btn btn-sm btn-secondary">View current file</a>
             </div>
+            {% if ((record.screenshot_mimetype or '').startswith('image/') or (record.screenshot_filename or '').lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))) %}
+            <figure class="lq-shot-preview">
+                <img src="{{ url_for('sh_main.view_gate_pass_screenshot', record_id=record.id) }}" alt="Current gate pass" data-lq-loupe>
+                <figcaption>Hover over the picture to magnify it (on a phone: press and hold).</figcaption>
+            </figure>
+            {% endif %}
         </div>
         <div class="form-group full-width">
             <label for="notes">Notes</label>

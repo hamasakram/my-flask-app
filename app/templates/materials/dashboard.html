@@ -35,6 +35,10 @@
     {% endif %}
 {% endcall %}
 
+<div class="lq-row is-single">
+    {{ fd.stack(lq_activity('materials'), current_user.can_view_sensitive(), url_for('materials_reports.daily_report'), 'Daily report') }}
+</div>
+
 <div class="stats-grid">
     <div class="stat-card">
         <span class="stat-label">Total Stock (kg)</span>

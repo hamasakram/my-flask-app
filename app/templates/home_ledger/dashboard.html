@@ -43,6 +43,11 @@
 {% endif %}
 {% endcall %}
 
+<div class="lq-row">
+    {{ fd.stack(lq_activity('home_ledger'), current_user.can_view_sensitive(), url_for('home_ledger.parties'), 'All parties') }}
+    {{ fd.compass(lq_compass('home', stats), 'Money compass', current_user.can_view_sensitive()) }}
+</div>
+
 {% if current_user.can_view_sensitive() %}
 <div class="stats-grid gk-tiles-3">
     <div class="stat-card accent-violet">

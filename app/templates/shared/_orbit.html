@@ -1,1 +1,24 @@
-{# Radial Orbit quick-add button (lq-widgets). #}
+{#- Radial Orbit (lq-widgets): a floating "+" that springs open into the module's quick-add pages.
+    Editors only; not on the login or module-choice pages. -#}
+{% if current_user.is_authenticated and current_user.can_edit() and active_module
+      and request.endpoint not in ('auth.login', 'auth.choose_module') %}
+{% set orbit = lq_orbit_actions(active_module) %}
+{% if orbit %}
+{% import "shared/_folio_dash.html" as lqd %}
+<nav class="lq-orbit" data-lq-orbit aria-label="Quick add">
+    <ul class="lq-orbit-items" id="lq-orbit-items" style="--n: {{ orbit|length }}">
+        {% for a in orbit %}
+        <li style="--i: {{ loop.index0 }}">
+            <a href="{{ a.href }}" class="lq-orbit-item" tabindex="-1">
+                <span class="lq-orbit-dot">{{ lqd.lq_icon(a.icon) }}</span>
+                <span class="lq-orbit-label">{{ a.label }}</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    <button type="button" class="lq-orbit-fab" data-lq-orbit-toggle aria-expanded="false" aria-controls="lq-orbit-items" aria-label="Quick add">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+</nav>
+{% endif %}
+{% endif %}

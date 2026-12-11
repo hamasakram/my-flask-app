@@ -91,6 +91,10 @@
     {% endif %}
 {% endcall %}
 
+<div class="lq-row is-single">
+    {{ fd.stack(lq_activity('ink'), current_user.can_view_sensitive(), url_for('ink_reports.daily_report'), 'Daily report') }}
+</div>
+
 {% if can_browse %}
 <nav class="used-qas" aria-label="Quick actions">
     {% if can_edit %}

@@ -37,6 +37,11 @@
 {% endif %}
 {% endcall %}
 
+<div class="lq-row">
+    {{ fd.stack(lq_activity('sh_traders'), current_user.can_view_sensitive(), url_for('sh_main.payments'), 'Bank payments ledger') }}
+    {{ fd.compass(lq_compass('sh'), 'Money compass · this month', current_user.can_view_sensitive()) }}
+</div>
+
 {% if current_user.can_view_sensitive() %}
 <div class="stats-grid sh-stats">
     <div class="stat-card {{ 'accent-green' if stats.month_net >= 0 else 'accent-red' }}">

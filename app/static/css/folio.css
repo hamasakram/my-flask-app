@@ -535,33 +535,60 @@ a.sticky-note { text-decoration: none; }
 /* leaving: cards fade back to blank paper while the next page loads */
 html.is-leaving main > *:not(.module-switcher) { transition: opacity 0.18s ease, filter 0.18s ease; opacity: 0.35; filter: blur(2px) saturate(0.8); }
 
-/* ⌘K page search */
+/* ⌘K page search — Glass Spotlight (Rose Liquid): grows out of the top-bar search pill */
 .palette-scrim {
     position: fixed; inset: 0; z-index: 400;
     display: none; align-items: flex-start; justify-content: center;
-    padding-top: min(14vh, 120px);
-    background: rgba(50, 10, 18, 0.28);
+    padding-top: min(12vh, 110px);
+    background: radial-gradient(ellipse at 50% 20%, rgba(255, 244, 240, 0.35), rgba(50, 10, 18, 0.26) 70%);
+    -webkit-backdrop-filter: blur(3px) saturate(1.1); backdrop-filter: blur(3px) saturate(1.1);
 }
-.palette-scrim.is-open { display: flex; animation: fx-fade 0.15s ease both; }
+.palette-scrim.is-open { display: flex; animation: fx-fade 0.18s ease both; }
+.palette-scrim.is-closing { animation: fx-fade-out 0.22s ease both; }
 @keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fx-fade-out { from { opacity: 1; } to { opacity: 0; } }
 .palette {
-    width: min(620px, calc(100vw - 24px));
-    max-height: 70vh; display: flex; flex-direction: column;
-    border-radius: 18px; overflow: hidden;
-    background: var(--glass-sheen);
-    box-shadow: var(--paper-shadow-lift), 0 40px 80px -30px rgba(50, 10, 18, 0.6);
-    animation: fx-in 0.28s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+    width: min(640px, calc(100vw - 24px));
+    max-height: 72vh; display: flex; flex-direction: column;
+    border-radius: 22px; overflow: hidden; transform-origin: 50% 50%;
+    background: linear-gradient(180deg, rgba(255, 253, 251, 0.94), rgba(250, 238, 234, 0.9));
+    -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 0 0 1px rgba(122, 32, 48, 0.16),
+        0 0 0 6px rgba(255, 250, 247, 0.45),
+        var(--paper-shadow-lift), 0 40px 80px -30px rgba(50, 10, 18, 0.6);
 }
-.palette-input-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.85rem 1rem; border-bottom: 1px solid rgba(178, 30, 34, 0.12); }
-.palette-input-row svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: var(--ink-soft); stroke-width: 2; stroke-linecap: round; flex: none; }
-.palette-input { flex: 1; border: 0 !important; box-shadow: none !important; background: transparent !important; font-size: 1.05rem !important; padding: 0.35rem 0 !important; outline: none; color: var(--ink); }
-.palette-list { list-style: none; margin: 0; padding: 0.4rem; overflow-y: auto; }
-.palette-list li { display: flex; align-items: center; gap: 0.65rem; padding: 0.6rem 0.75rem; border-radius: 10px; cursor: pointer; color: var(--ink); }
+.palette-input-row { display: flex; align-items: center; gap: 0.7rem; padding: 0.95rem 1.1rem; border-bottom: 1px solid rgba(178, 30, 34, 0.12); }
+.palette-input-row svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: #a8263b; stroke-width: 2.2; stroke-linecap: round; flex: none; }
+.palette .palette-input, .palette .palette-input:focus { flex: 1; border: 0 !important; box-shadow: none !important; background: transparent !important; font-size: 1.08rem !important; padding: 0.35rem 0 !important; outline: none; color: var(--ink); caret-color: #a8263b; }
+.palette .palette-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.palette-input::placeholder { color: rgba(60, 30, 36, 0.45); }
+.palette-list-wrap { position: relative; display: flex; min-height: 0; flex: 1; }
+.palette-list { position: relative; z-index: 1; flex: 1; list-style: none; margin: 0; padding: 0.45rem; overflow-y: auto; }
+.palette-hl {                        /* one glass highlight that slides between rows */
+    position: absolute; z-index: 0; left: 0.45rem; right: 0.45rem; top: 0; height: 44px; border-radius: 12px; pointer-events: none;
+    background: linear-gradient(180deg, #fff, #f6e9e4);
+    box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(122, 32, 48, 0.14), 0 6px 14px -8px rgba(70, 20, 30, 0.45);
+    transition: transform 0.32s cubic-bezier(.34, 1.4, .64, 1), height 0.2s ease, opacity 0.15s ease;
+}
+.palette-hl.is-instant { transition: none; }
+.palette-list li { position: relative; display: flex; align-items: center; gap: 0.65rem; padding: 0.62rem 0.75rem; border-radius: 12px; cursor: pointer; color: var(--ink); }
 .palette-list li .nav-ico { opacity: 0.75; color: var(--rose-italic); }
-.palette-list li small { margin-left: auto; color: var(--ink-soft); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; }
-.palette-list li.is-active { background: linear-gradient(180deg, #fff, #f4e8e3); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px var(--paper-edge), 0 3px 8px -5px rgba(70, 20, 30, 0.35); }
+.palette-list li .palette-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-list li mark { background: rgba(168, 38, 59, 0.14); color: #7c1016; border-radius: 4px; padding: 0 1px; box-shadow: inset 0 -1.5px 0 rgba(168, 38, 59, 0.45); }
+.palette-list li small { margin-left: auto; color: var(--ink-soft); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; }
+.palette-enter { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 6px; font-size: 0.8rem; color: #a8263b; background: rgba(168, 38, 59, 0.08); opacity: 0; transform: translateX(-4px); transition: opacity 0.15s ease, transform 0.2s ease; }
+.palette-list li.is-active .palette-enter { opacity: 1; transform: none; }
+.palette-list li.is-active .nav-ico { opacity: 1; }
 .palette-empty { padding: 1rem 1.2rem; color: var(--ink-soft); }
-.palette-foot { display: flex; gap: 1rem; padding: 0.55rem 1rem; font-size: 0.72rem; color: var(--ink-soft); border-top: 1px solid rgba(178, 30, 34, 0.10); background: rgba(255, 250, 247, 0.6); }
+.palette-foot { display: flex; gap: 1.1rem; padding: 0.6rem 1.1rem; font-size: 0.72rem; color: var(--ink-soft); border-top: 1px solid rgba(178, 30, 34, 0.10); background: rgba(255, 250, 247, 0.6); }
+.palette-foot kbd + kbd { margin-left: 2px; }
+@media (max-width: 600px) {
+    .palette-scrim { padding-top: 10px; }
+    .palette-foot { display: none; }
+    .palette-list li small { display: none; }
+}
 
 /* phones: leather drawer and a pearl top strip */
 @media (max-width: 860px) {

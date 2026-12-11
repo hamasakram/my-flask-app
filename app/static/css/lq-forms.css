@@ -1,1 +1,331 @@
-/* lq-forms — see liquid.css */
+/* ==========================================================================
+   lq-forms — Rose Liquid form controls (see liquid.css for the tokens)
+     1. Liquid Select   every single <select>: rose glass trigger + floating glass menu
+     2. Live Switch     form checkboxes are spring toggles (green when on)
+     3. Rolling Stepper "− 04 +" counts whose digits roll when they change
+     4. Range Scrubber  "how much is left" slider with a floating % bubble
+   All progressive: without JS the controls are the normal ones, styled.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- 1. Liquid Select: the trigger */
+select:where(:not([multiple], [size])):not([data-native-select]):not(.lq-native) {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 2.35rem;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a8263b' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+        var(--lq-glass-solid) !important;
+    background-repeat: no-repeat, no-repeat !important;
+    background-position: right 0.9rem center, 0 0 !important;
+    background-size: 12px 8px, 100% 100% !important;
+    border-color: transparent !important;
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge), 0 3px 9px -6px rgba(80, 18, 30, 0.38) !important;
+    color: var(--lq-ink);
+    cursor: pointer;
+    transition: box-shadow var(--lq-fast) ease, transform var(--lq-fast) ease, background-color var(--lq-fast) ease;
+}
+select:where(:not([multiple], [size])):not([data-native-select]):not(.lq-native):hover {
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge-strong), 0 5px 12px -7px rgba(80, 18, 30, 0.45) !important;
+}
+select:where(:not([multiple], [size])):not([data-native-select]):not(.lq-native):focus,
+select.lq-open {
+    outline: none;
+    box-shadow: var(--lq-hi), 0 0 0 1px rgba(168, 38, 59, 0.45), 0 0 0 4px rgba(168, 38, 59, 0.14) !important;
+}
+select.lq-open {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 6.5l5-5 5 5' fill='none' stroke='%23a8263b' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+        var(--lq-glass-solid) !important;
+}
+select:where(:not([multiple], [size])):disabled { cursor: not-allowed; }
+
+/* ---------------------------------------------------------------- the floating glass menu */
+.lq-menu {
+    position: fixed;
+    z-index: 10050;
+    min-width: 180px;
+    max-width: min(420px, calc(100vw - 16px));
+    padding: 6px;
+    border-radius: 16px;
+    background: var(--lq-glass);
+    -webkit-backdrop-filter: var(--lq-blur);
+    backdrop-filter: var(--lq-blur);
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge), var(--lq-shadow-lift);
+    color: var(--lq-ink);
+    transform-origin: 50% 0;
+    font-size: 0.92rem;
+    outline: none;
+}
+.lq-menu.is-up { transform-origin: 50% 100%; }
+.lq-menu-list {
+    position: relative;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    max-height: inherit;
+}
+.lq-lens {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 0;
+    border-radius: 11px;
+    background: linear-gradient(180deg, rgba(168, 38, 59, 0.15), rgba(168, 38, 59, 0.10));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 0 0 1px rgba(168, 38, 59, 0.22), 0 2px 6px -3px rgba(124, 16, 22, 0.3);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.34s var(--lq-spring), height 0.22s var(--lq-ease), opacity 0.15s ease;
+}
+.lq-menu.has-active .lq-lens { opacity: 1; }
+.lq-opt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.35rem;
+    padding: 0.45rem 0.7rem 0.45rem 0.8rem;
+    border-radius: 11px;
+    cursor: pointer;
+    line-height: 1.25;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.lq-opt-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.lq-opt-tick { flex: 0 0 auto; width: 16px; height: 16px; color: var(--lq-rose); opacity: 0; transform: scale(0.6); transition: opacity 0.15s ease, transform 0.3s var(--lq-spring); }
+.lq-opt-tick svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.lq-opt[aria-selected="true"] { font-weight: 700; color: var(--lq-rose-deep); }
+.lq-opt[aria-selected="true"] .lq-opt-tick { opacity: 1; transform: none; }
+.lq-opt[aria-disabled="true"] { opacity: 0.42; cursor: not-allowed; }
+.lq-opt.is-placeholder { color: var(--lq-muted); font-style: italic; }
+.lq-group {
+    padding: 0.55rem 0.8rem 0.2rem;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(124, 16, 22, 0.6);
+}
+.lq-group-opts .lq-opt { padding-left: 1.2rem; }
+.lq-menu-in { animation: lq-menu-in 0.34s var(--lq-spring) both; }
+.lq-menu-out { animation: lq-menu-out 0.14s ease-in both; pointer-events: none; }
+@keyframes lq-menu-in { from { opacity: 0; transform: translateY(-4px) scale(0.92); } }
+@keyframes lq-menu-out { to { opacity: 0; transform: translateY(-3px) scale(0.96); } }
+.lq-menu.is-up.lq-menu-in { animation-name: lq-menu-in-up; }
+@keyframes lq-menu-in-up { from { opacity: 0; transform: translateY(4px) scale(0.92); } }
+
+/* ---------------------------------------------------------------- 2. Live Switch */
+form input[type="checkbox"]:not([data-native-check]) {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    flex: 0 0 auto;
+    display: inline-block;
+    width: 2.55rem;
+    height: 1.5rem;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    vertical-align: middle;
+    background: linear-gradient(180deg, rgba(122, 32, 48, 0.16), rgba(122, 32, 48, 0.10));
+    box-shadow: inset 0 1px 2px rgba(60, 10, 20, 0.22), inset 0 0 0 1px rgba(122, 32, 48, 0.12);
+    cursor: pointer;
+    transition: background 0.28s ease, box-shadow 0.28s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+form input[type="checkbox"]:not([data-native-check])::before {
+    content: "";
+    position: absolute;
+    top: 0.15rem;
+    left: 0.15rem;
+    width: 1.2rem;
+    height: 1.2rem;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #ffffff, #f4ebe7);
+    box-shadow: 0 2px 5px -1px rgba(60, 10, 20, 0.35), 0 0 0 0.5px rgba(122, 32, 48, 0.18), inset 0 1px 0 #fff;
+    transition: transform 0.42s var(--lq-spring), width 0.2s var(--lq-ease);
+}
+form input[type="checkbox"]:not([data-native-check]):checked {
+    background: linear-gradient(180deg, #1fa25d, #138a4b);
+    box-shadow: inset 0 1px 2px rgba(5, 60, 30, 0.35), inset 0 0 0 1px rgba(10, 90, 45, 0.4), 0 0 12px -4px rgba(19, 138, 75, 0.55);
+}
+form input[type="checkbox"]:not([data-native-check]):checked::before { transform: translateX(1.05rem); }
+form input[type="checkbox"]:not([data-native-check]):active::before { width: 1.5rem; }
+form input[type="checkbox"]:not([data-native-check]):checked:active::before { transform: translateX(0.75rem); }
+form input[type="checkbox"]:not([data-native-check]):focus-visible { outline: 2px solid rgba(168, 38, 59, 0.55); outline-offset: 2px; }
+form input[type="checkbox"]:not([data-native-check]):disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------------------------------------------------------------- 3. Rolling Stepper */
+.lq-step {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    width: 100%;
+    min-height: 2.65rem;
+    padding: 0.2rem;
+    border-radius: 999px;
+    background: var(--lq-glass-solid);
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge), 0 3px 9px -6px rgba(80, 18, 30, 0.38);
+    transition: box-shadow var(--lq-fast) ease;
+}
+.lq-step:focus-within { box-shadow: var(--lq-hi), 0 0 0 1px rgba(168, 38, 59, 0.45), 0 0 0 4px rgba(168, 38, 59, 0.14); }
+.lq-step > input[type="number"] {
+    flex: 1 1 0;
+    width: 0 !important;
+    min-width: 2.2rem;
+    min-height: 0 !important;
+    padding: 0 0.15rem !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-align: center;
+    font-weight: 700;
+    font-size: 1.02rem;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+.lq-step > input[type="number"]::-webkit-inner-spin-button,
+.lq-step > input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.lq-step-btn {
+    flex: 0 0 auto;
+    width: 2.15rem;
+    height: 2.15rem;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    color: var(--lq-rose-deep);
+    background: linear-gradient(180deg, #fffdfb, #f3e6e1);
+    box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(122, 32, 48, 0.18), 0 2px 5px -2px rgba(80, 18, 30, 0.35);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.25s var(--lq-spring), background 0.15s ease;
+}
+.lq-step-btn:hover { background: linear-gradient(180deg, #fff, #f7ece8); }
+.lq-step-btn:active { transform: scale(0.88); }
+.lq-step-btn:focus-visible { outline: 2px solid rgba(168, 38, 59, 0.5); outline-offset: 1px; }
+.lq-step-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+.lq-step-btn svg { width: 0.95rem; height: 0.95rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.lq-step.is-compact { min-height: 2.25rem; padding: 0.12rem; width: auto; display: inline-flex; }
+.lq-step.is-compact .lq-step-btn { width: 1.8rem; height: 1.8rem; }
+.lq-step.is-compact > input[type="number"] { min-width: 2rem; max-width: 3.2rem; font-size: 0.95rem; }
+
+/* the rolling digits (shown only while a change animates) */
+.lq-roll {
+    position: fixed;
+    z-index: 10040;
+    display: flex;
+    align-items: center;
+    white-space: pre;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+}
+.lq-roll-col { position: relative; display: inline-block; overflow: hidden; height: 1.25em; line-height: 1.25em; vertical-align: top; }
+.lq-roll-col > span { display: block; height: 1.25em; line-height: 1.25em; text-align: center; }
+.lq-rolling { color: transparent !important; -webkit-text-fill-color: transparent !important; }
+
+/* ---------------------------------------------------------------- 4. Range Scrubber */
+.lq-scrub { position: relative; margin-top: 0.55rem; padding-top: 1.85rem; }
+.lq-scrub[hidden] { display: none; }
+.lq-scrub-track { position: relative; height: 1.6rem; }
+.lq-scrub input[type="range"] {
+    --p: 50%;
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 1.6rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-height: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    touch-action: pan-y;
+}
+.lq-scrub input[type="range"]:disabled { cursor: not-allowed; opacity: 0.5; }
+.lq-scrub input[type="range"]::-webkit-slider-runnable-track {
+    height: 0.55rem;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #e7a3ad, #c2475c 70%, #a8263b) 0 0 / var(--p) 100% no-repeat, rgba(122, 32, 48, 0.1);
+    box-shadow: inset 0 1px 2px rgba(60, 10, 20, 0.18), inset 0 0 0 1px rgba(122, 32, 48, 0.08);
+}
+.lq-scrub input[type="range"]::-moz-range-track {
+    height: 0.55rem;
+    border-radius: 999px;
+    background: rgba(122, 32, 48, 0.1);
+    box-shadow: inset 0 1px 2px rgba(60, 10, 20, 0.18);
+}
+.lq-scrub input[type="range"]::-moz-range-progress { height: 0.55rem; border-radius: 999px; background: linear-gradient(90deg, #e7a3ad, #a8263b); }
+.lq-scrub input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1.55rem;
+    height: 1.55rem;
+    margin-top: -0.5rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 30%, #ffffff 0%, #fbf1ee 55%, #efdcd7 100%);
+    box-shadow: 0 0 0 1px rgba(122, 32, 48, 0.22), 0 4px 10px -3px rgba(80, 18, 30, 0.45), inset 0 1px 0 #fff;
+    transition: transform 0.3s var(--lq-spring), box-shadow 0.2s ease;
+}
+.lq-scrub input[type="range"]::-moz-range-thumb {
+    width: 1.55rem;
+    height: 1.55rem;
+    border: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 30%, #ffffff 0%, #fbf1ee 55%, #efdcd7 100%);
+    box-shadow: 0 0 0 1px rgba(122, 32, 48, 0.22), 0 4px 10px -3px rgba(80, 18, 30, 0.45);
+}
+.lq-scrub.is-drag input[type="range"]::-webkit-slider-thumb { transform: scale(1.18); box-shadow: 0 0 0 1px rgba(168, 38, 59, 0.45), 0 0 0 6px rgba(168, 38, 59, 0.12), 0 6px 14px -4px rgba(80, 18, 30, 0.5); }
+.lq-scrub input[type="range"]:focus-visible { outline: none; }
+.lq-scrub input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgba(168, 38, 59, 0.6), 0 0 0 6px rgba(168, 38, 59, 0.14); }
+.lq-scrub-tip {
+    position: absolute;
+    bottom: calc(100% + 0.35rem);
+    left: 0;
+    transform: translateX(-50%);
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    white-space: nowrap;
+    font-size: 0.74rem;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    color: var(--lq-rose-deep);
+    background: var(--lq-glass-solid);
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge), 0 6px 14px -8px rgba(80, 18, 30, 0.5);
+    pointer-events: none;
+    transition: transform 0.35s var(--lq-spring), color 0.2s ease, background 0.2s ease;
+}
+.lq-scrub-tip::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    transform: rotate(45deg);
+    background: #f8ece8;
+    box-shadow: 1px 1px 0 var(--lq-edge);
+}
+.lq-scrub.is-drag .lq-scrub-tip { transform: translateX(-50%) translateY(-3px) scale(1.06); }
+.lq-scrub.is-over .lq-scrub-tip { color: #fff; background: linear-gradient(180deg, #c33a3e, #a51b1f); }
+.lq-scrub.is-over .lq-scrub-tip::after { background: #a51b1f; }
+.lq-scrub.is-empty .lq-scrub-tip { color: var(--lq-muted); font-weight: 650; }
+.lq-scrub-scale { display: flex; justify-content: space-between; margin-top: 0.15rem; font-size: 0.7rem; font-weight: 650; color: var(--lq-muted); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+    .lq-menu-in, .lq-menu-out, .lq-menu.is-up.lq-menu-in { animation: none; }
+    .lq-lens, .lq-opt-tick, .lq-scrub-tip, form input[type="checkbox"]:not([data-native-check])::before { transition: none; }
+}
+@media print {
+    .lq-menu, .lq-roll, .lq-scrub { display: none !important; }
+}

@@ -1,1 +1,159 @@
-/* lq-actions — see liquid.css */
+/* ==========================================================================
+   Rose Liquid — ACTIONS: AirDrop Beam, Vault Tumbler, Magnetic Dock Nav
+   (Cloud Drop = the upload pill, see style.css "Motion: save buttons + upload pill").
+   Tokens from liquid.css. Light rose glass on paper.
+   ========================================================================== */
+
+.lqa-ico { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.lq-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- AirDrop Beam */
+.lq-beam-host { position: relative; overflow: visible !important; }
+.lq-beam-label { display: inline-flex; align-items: center; justify-content: center; gap: 0.4em; white-space: nowrap; }
+.lq-beam-orb {
+    position: absolute; left: 50%; bottom: calc(100% + 4px); z-index: 30;
+    width: 30px; height: 30px; margin-left: -15px; border-radius: 50%;
+    display: grid; place-items: center; color: var(--lq-rose-deep);
+    background: var(--lq-glass-solid);
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge), var(--lq-shadow);
+    pointer-events: none;
+    animation: lq-orb-rise 0.55s var(--lq-spring) both;
+}
+.lq-beam-orb .lqa-ico { width: 15px; height: 15px; stroke-width: 1.9; position: relative; z-index: 1; }
+.lq-beam-ring {
+    position: absolute; inset: -1px; border-radius: 50%;
+    border: 1.5px solid rgba(168, 38, 59, 0.45);
+    animation: lq-ring 1.05s ease-out infinite;
+}
+.lq-beam-ring.lq-r2 { animation-delay: 0.35s; }
+.lq-beaming { cursor: progress; }
+.lq-beamed .lq-beam-orb { animation: lq-orb-away 0.45s ease-in forwards; }
+/* doubled class beats folio.css ".btn-primary, a.btn-primary { … !important }" */
+.lq-beam-host.lq-beamed, a.lq-beam-host.lq-beamed, button.lq-beam-host.lq-beamed {
+    color: #fff !important;
+    background: linear-gradient(180deg, #1c9a58, var(--lq-ok)) !important;
+    border-color: var(--lq-ok) !important;
+    box-shadow: 0 8px 18px -10px rgba(19, 138, 75, 0.75) !important;
+    animation: lq-pop 0.36s var(--lq-spring);
+}
+.lq-beamed .lq-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: lq-draw 0.3s 0.05s ease-out forwards; }
+.lq-beam-dots { display: inline-flex; gap: 3px; }
+.lq-beam-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.35; animation: lq-dot 0.9s ease-in-out infinite; }
+.lq-beam-dots i:nth-child(2) { animation-delay: 0.15s; }
+.lq-beam-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes lq-orb-rise { 0% { transform: translateY(14px) scale(0.5); opacity: 0; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes lq-orb-away { to { transform: translateY(-16px) scale(0.7); opacity: 0; } }
+@keyframes lq-ring { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(2.1); opacity: 0; } }
+@keyframes lq-pop { 0% { transform: scale(1); } 45% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes lq-draw { to { stroke-dashoffset: 0; } }
+@keyframes lq-dot { 0%, 100% { opacity: 0.3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+
+/* ---------------------------------------------------------------- Vault Tumbler */
+button.lq-vaulting { position: relative; overflow: visible !important; }
+button.lq-vaulting::after { display: none !important; }            /* no save sweep under the dial */
+button.lq-vaulting:not(.lq-vault-closed)::before { display: none !important; }   /* no green fill until it locks */
+.lq-vault-closing .lq-vault-dial { transform: scale(0.5); opacity: 0; }
+.lq-vault-closing .lq-vault-dial svg { animation: none; }
+button.lq-vaulting:not(.lq-vault-closed) {
+    background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+    color: var(--lq-rose-deep) !important;
+}
+.lq-vault { display: inline-flex; align-items: center; justify-content: center; gap: 0; width: 100%; min-height: 1.5em; }
+.lq-vault-wing {
+    flex: 1 1 0; height: 1.75em; min-width: 0.9em;
+    background: var(--lq-glass-solid);
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge-strong), 0 4px 10px -6px rgba(80, 18, 30, 0.4);
+    transition: transform 0.38s var(--lq-spring), margin 0.38s var(--lq-spring);
+}
+.lq-vault-wing.lq-wl { border-radius: 999px 6px 6px 999px; }
+.lq-vault-wing.lq-wr { border-radius: 6px 999px 999px 6px; }
+.lq-vault-dial {
+    flex: none; width: 2.05em; height: 2.05em; margin: -0.2em -0.15em; border-radius: 50%; position: relative; z-index: 1;
+    display: grid; place-items: center; color: var(--lq-rose);
+    background: radial-gradient(circle at 35% 30%, #fffdfb, #f3e2dc 70%);
+    box-shadow: var(--lq-hi), 0 0 0 1.5px rgba(168, 38, 59, 0.45), 0 6px 14px -6px rgba(80, 18, 30, 0.5);
+    transform: scale(0.4); opacity: 0;
+    transition: transform 0.34s var(--lq-spring), opacity 0.2s ease;
+}
+.lq-vault-dial svg { width: 100%; height: 100%; }
+.lq-dial-face { fill: none; stroke: rgba(168, 38, 59, 0.25); stroke-width: 1.2; }
+.lq-vault-ticks { stroke: rgba(122, 32, 48, 0.55); stroke-width: 1.4; stroke-linecap: round; }
+.lq-dial-hub { fill: #fff; stroke: var(--lq-rose); stroke-width: 1.6; }
+.lq-dial-mark { stroke: var(--lq-rose); stroke-width: 2; stroke-linecap: round; }
+.lq-vault-open .lq-vault-wing.lq-wl { margin-right: 0.45em; transform: translateX(-0.15em); }
+.lq-vault-open .lq-vault-wing.lq-wr { margin-left: 0.45em; transform: translateX(0.15em); }
+.lq-vault-open .lq-vault-dial { transform: scale(1); opacity: 1; }
+.lq-vault-open .lq-vault-dial svg { animation: lq-tumble 1.4s cubic-bezier(.5, 0, .3, 1) infinite; }
+.lq-vault-rev.lq-vault-open .lq-vault-dial svg { animation-direction: reverse; }
+@keyframes lq-tumble {
+    0% { transform: rotate(0deg); } 22% { transform: rotate(140deg); } 38% { transform: rotate(95deg); }
+    62% { transform: rotate(250deg); } 78% { transform: rotate(205deg); } 100% { transform: rotate(360deg); }
+}
+button.lq-vault-closed { animation: lq-clunk 0.42s var(--lq-spring); }
+.lq-vault-done { display: inline-flex; align-items: center; gap: 0.4em; }
+.lq-vault-done .lq-lock { width: 1.05em; height: 1.05em; stroke-width: 2.1; }
+.lq-vault-done .lq-shackle { animation: lq-shackle 0.36s 0.08s var(--lq-spring) both; }
+@keyframes lq-clunk { 0% { transform: scale(0.94); } 55% { transform: scale(1.05); } 100% { transform: scale(1); } }
+@keyframes lq-shackle { from { transform: translateY(-3px); } to { transform: translateY(0); } }
+
+/* ---------------------------------------------------------------- Magnetic Dock Nav */
+.lq-dock-ready { isolation: isolate; }
+.lq-dock-ready:not([data-lq-dock="paper"]) {
+    padding: 3px !important;
+    gap: 2px !important;
+    border-radius: 999px;
+    background: var(--lq-glass);
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge), 0 6px 16px -12px rgba(80, 18, 30, 0.45);
+    width: fit-content; max-width: 100%;
+}
+.lq-dock-ready.lq-dock-wrapped:not([data-lq-dock="paper"]) { border-radius: 22px; }
+.lq-dock-ready > .lq-dock-item, .lq-dock-ready .lq-dock-item {
+    position: relative; z-index: 2;
+    background: transparent !important; box-shadow: none !important; border-color: transparent !important;
+    transition: color 0.25s ease;
+    text-decoration: none !important;
+}
+/* plain text links (Rana ledger quick ranges) need a pill's padding inside the track */
+.rl-quick.lq-dock-ready { margin-top: 0.75rem; }
+.rl-quick.lq-dock-ready > a { padding: 0.32rem 0.8rem; border-radius: 999px; font-weight: 600; }
+.lq-dock-ready .lq-dock-item.is-lq-cur { color: #fff !important; }
+.lq-dock-ready .lq-dock-item.is-lq-cur span { color: rgba(255, 255, 255, 0.85); }
+.lq-dock-lens, .lq-dock-hover {
+    position: absolute; left: 0; top: 0; z-index: 0; border-radius: 999px; pointer-events: none; opacity: 0;
+    transition: transform 0.42s var(--lq-spring), width 0.42s var(--lq-spring), height 0.3s var(--lq-ease), opacity 0.2s ease;
+    will-change: transform, width;
+}
+.lq-dock-lens {
+    z-index: 1;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(180deg, #c83036 0%, #a3191e 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 12px -5px rgba(178, 30, 34, 0.6);
+}
+.lq-dock-hover {
+    background: rgba(255, 255, 255, 0.85);
+    box-shadow: var(--lq-hi), 0 0 0 1px var(--lq-edge), 0 4px 10px -6px rgba(80, 18, 30, 0.35);
+    transition: transform 0.3s var(--lq-spring), width 0.3s var(--lq-spring), height 0.3s var(--lq-ease), opacity 0.18s ease;
+}
+/* "paper" docks (e.g. SH Folders | Ledger) keep their own tray; the lens is the paper tab */
+.lq-dock-ready[data-lq-dock="paper"] .lq-dock-lens {
+    border-radius: 9px;
+    background: linear-gradient(180deg, #fff, #f6eeea);
+    box-shadow: inset 0 1px 0 #fff, 0 0 0 1px var(--paper-edge, rgba(120, 38, 50, 0.14)), 0 2px 5px -2px rgba(70, 20, 30, 0.3);
+}
+.lq-dock-ready[data-lq-dock="paper"] .lq-dock-hover { border-radius: 9px; background: rgba(255, 255, 255, 0.55); box-shadow: none; }
+.lq-dock-ready[data-lq-dock="paper"] .lq-dock-item.is-lq-cur { color: var(--ink, #2a1519) !important; }
+/* horizontally scrolling chip rows stay scrollable */
+.ih-chips.lq-dock-ready { overflow-x: auto; }
+/* the dock sits in its row like the chips did (full width only where the row wraps) */
+.lbf-dock { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+
+@media (max-width: 600px) {
+    .lq-beam-orb { width: 26px; height: 26px; margin-left: -13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .lq-beam-orb, .lq-beam-ring, .lq-beamed, .lq-beamed .lq-check path, .lq-beam-dots i,
+    .lq-vault-dial svg, button.lq-vault-closed, .lq-vault-done .lq-shackle { animation: none !important; }
+    .lq-beamed .lq-check path { stroke-dashoffset: 0; }
+    .lq-dock-lens, .lq-dock-hover, .lq-vault-wing, .lq-vault-dial { transition: none !important; }
+}
+@media print { .lq-dock-lens, .lq-dock-hover, .lq-beam-orb { display: none !important; } }

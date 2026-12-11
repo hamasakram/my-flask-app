@@ -43,6 +43,10 @@
     {% endif %}
 {% endcall %}
 
+<div class="lq-row is-single">
+    {{ fd.stack(lq_activity('glue'), current_user.can_view_sensitive(), url_for('glue.live_inventory'), 'Live inventory') }}
+</div>
+
 <div class="stats-grid">
     <div class="stat-card accent-blue">
         <span class="stat-label">Total Stock</span>

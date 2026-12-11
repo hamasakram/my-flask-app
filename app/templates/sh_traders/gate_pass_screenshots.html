@@ -74,7 +74,8 @@
                 <td class="sh-party">{{ r.sold_to.name if r.sold_to else '—' }}</td>
                 <td class="wrap"><strong>{{ r.title or '—' }}</strong></td>
                 <td>{% if r.sale_invoice %}<span class="chip chip-blue">{{ r.sale_invoice.invoice_number }}</span>{% else %}<span class="sh-nil">—</span>{% endif %}</td>
-                <td>
+                <td class="lq-shot-cell">
+                    {% if ((r.screenshot_mimetype or '').startswith('image/') or (r.screenshot_filename or '').lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))) %}<a href="{{ url_for('sh_main.view_gate_pass_screenshot', record_id=r.id) }}" target="_blank" class="lq-shot" title="Hover to magnify · click to open"><img src="{{ url_for('sh_main.view_gate_pass_screenshot', record_id=r.id) }}" alt="Gate pass — {{ r.title or r.gate_pass_date.strftime('%d-%m-%Y') }}" loading="lazy" data-lq-loupe></a>{% endif %}
                     <a href="{{ url_for('sh_main.view_gate_pass_screenshot', record_id=r.id) }}" target="_blank" class="btn btn-sm btn-secondary">View</a>
                 </td>
                 <td class="wrap">{{ r.notes or '—' }}</td>

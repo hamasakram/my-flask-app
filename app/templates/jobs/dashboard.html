@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "jobs/_macros.html" as jm with context %}
+{% import "shared/_folio_dash.html" as fd with context %}
 {% block title %}Job Planning - RN COLOUR{% endblock %}
 {% block content %}
 {% set full_access = not current_user.is_dashboard_only() %}
@@ -43,6 +44,10 @@
         <span class="stat-value">{{ stats.completed_this_month }}</span>
         <span class="job-stat-note">{{ stats.total }} job(s) recorded in total</span>
     </div>
+</div>
+
+<div class="lq-row is-single">
+    {{ fd.stack(lq_activity('jobs'), current_user.can_view_sensitive(), url_for('jobs.jobs_list'), 'All jobs') }}
 </div>
 
 {% set arrived = stats.open|selectattr('now_available')|list %}

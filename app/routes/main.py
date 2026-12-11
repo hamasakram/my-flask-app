@@ -29,3 +29,34 @@ def dashboard():
         used_ink_kg=sum(row["balance_kg"] for row in used_balances),
         used_ink_count=len(used_balances),
     )
+
+
+# ---------------------------------------------------------------- Rose Liquid widgets
+# Template globals for the dashboards' Card Stack and Compass and the Radial Orbit "+" button
+# (read-only; see app/services/lq_dashboard.py).
+
+
+@main_bp.app_template_global("lq_activity")
+def _lq_activity(module):
+    from app.services.lq_dashboard import latest_activity
+
+    return latest_activity(module)
+
+
+@main_bp.app_template_global("lq_compass")
+def _lq_compass(kind, stats=None):
+    from app.services.lq_dashboard import compass_bank, compass_home, compass_sh
+    from app.services.print_jobs import pkt_today
+
+    if kind == "home":
+        return compass_home(stats or {})
+    if kind == "bank":
+        return compass_bank(pkt_today())
+    return compass_sh(pkt_today())
+
+
+@main_bp.app_template_global("lq_orbit_actions")
+def _lq_orbit_actions(module):
+    from app.services.lq_dashboard import orbit_actions
+
+    return orbit_actions(module)

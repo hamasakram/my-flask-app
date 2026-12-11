@@ -76,7 +76,8 @@
                 <td class="sh-party"><strong>{{ r.supplier.name }}</strong></td>
                 <td class="num sh-dr">{% if r.amount_paid %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.amount_paid) }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
                 <td>{% if r.purchase %}#{{ r.purchase.id }} — {{ r.purchase.material_name }}{% else %}<span class="sh-nil">—</span>{% endif %}</td>
-                <td>
+                <td class="lq-shot-cell">
+                    {% if ((r.screenshot_mimetype or '').startswith('image/') or (r.screenshot_filename or '').lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))) %}<a href="{{ url_for('sh_main.view_payment_screenshot', record_id=r.id) }}" target="_blank" class="lq-shot" title="Hover to magnify · click to open"><img src="{{ url_for('sh_main.view_payment_screenshot', record_id=r.id) }}" alt="Payment proof — {{ r.supplier.name }}" loading="lazy" data-lq-loupe></a>{% endif %}
                     <a href="{{ url_for('sh_main.view_payment_screenshot', record_id=r.id) }}" target="_blank" class="btn btn-sm btn-secondary">View</a>
                 </td>
                 <td class="wrap">{{ r.notes or '—' }}</td>

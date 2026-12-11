@@ -41,6 +41,10 @@
     {% endif %}
 {% endcall %}
 
+<div class="lq-row is-single">
+    {{ fd.stack(lq_activity('rana'), money_ok, url_for('rana.ledger'), 'Account ledger') }}
+</div>
+
 <div class="rd-grid">
     {# ---- this month's limit: an instrument gauge ---- #}
     <section class="card has-screws rd-gauge-card" aria-label="{{ stats.month_label }} limit">

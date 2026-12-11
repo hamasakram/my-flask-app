@@ -27,7 +27,7 @@
         </div>
         <div class="form-group">
             <label for="quantity_left">Stock Left (KG)</label>
-            <input type="number" id="quantity_left" name="quantity_left" step="0.1" min="0" required>
+            <input type="number" id="quantity_left" name="quantity_left" step="0.1" min="0" required data-lq-scrub data-lq-unit="kg">
         </div>
         <div class="form-group">
             <label for="transaction_date">Date</label>
@@ -124,12 +124,15 @@
 const materialSelect = document.getElementById('material_id');
 const hint = document.getElementById('current-stock-hint');
 
+const leftInput = document.getElementById('quantity_left');
 materialSelect?.addEventListener('change', async function() {
     hint.textContent = '';
+    if (leftInput) delete leftInput.dataset.lqMax;   // slider under "Stock Left" (lq-forms.js)
     if (!this.value) return;
     const res = await fetch(`/materials/inventory/api/stock/${this.value}`);
     const data = await res.json();
     hint.textContent = `Current stock: ${data.current_stock.toFixed(1)} kg`;
+    if (leftInput && data.current_stock > 0) leftInput.dataset.lqMax = data.current_stock;
 });
 
 (function () { var d = document.getElementById('transaction_date'); if (d) d.valueAsDate = new Date(); })();
