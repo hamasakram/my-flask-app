@@ -22,13 +22,15 @@ from app.services.rana_account import (
     usage_by_month,
 )
 from app.services.rana_purchases import (
-    create_purchase,
+    create_purchases,
     describe,
+    group_positions,
     item_names,
     list_purchases,
     monthly_summary,
     month_of,
     parse_purchase_form,
+    parse_purchase_items,
     pkt_today,
     resolve_month,
     shift_month,
@@ -56,15 +58,32 @@ def purchases():
     if request.method == "POST":
         require_edit_access()
         try:
-            data = parse_purchase_form(request.form)
+            shared, items = parse_purchase_items(request.form)
         except ValueError as exc:
             flash(str(exc), "danger")
             return redirect(url_for("rana.purchases", month=request.form.get("return_month") or None))
-        purchase = create_purchase(account, data, current_user.id)
-        log_audit(current_user.id, "CREATE", "AccountPurchase", purchase.id, describe(purchase))
+        saved = create_purchases(account, items, current_user.id)
+        for number, purchase in enumerate(saved, start=1):
+            detail = describe(purchase)
+            if len(saved) > 1:
+                detail += f" (item {number} of {len(saved)})"
+            log_audit(current_user.id, "CREATE", "AccountPurchase", purchase.id, detail)
         db.session.commit()
-        _saved_flash(purchase, "saved")
-        return redirect(url_for("rana.purchases", month=month_of(purchase)))
+        if len(saved) == 1:
+            _saved_flash(saved[0], "saved")
+        else:
+            total_kg = sum(p.quantity_kg for p in saved)
+            total = round(sum(p.total_amount for p in saved), 2)
+            bill = f" (Bill {shared['bill_no']})" if shared["bill_no"] else ""
+            flash(
+                f"{len(saved)} items saved{bill}: {fmt_kg(total_kg)} kg, "
+                f"total ₨{fmt_money(total)} (incl. {saved[0].markup_label}).",
+                "success",
+            )
+            warning = over_limit_message(account, shared["purchase_date"])
+            if warning:
+                flash(warning + " Saved anyway.", "warning")
+        return redirect(url_for("rana.purchases", month=month_of(saved[0])))
 
     today = pkt_today()
     month_value, selected = resolve_month(request.args.get("month"), today)
@@ -97,6 +116,7 @@ def purchases():
         this_month_label=month_label(today.year, today.month),
         usage_json=json.dumps(usage_by_month(account)),
         item_names=item_names(account),
+        group_pos=group_positions(rows),
     )
 
 
@@ -127,6 +147,7 @@ def edit_purchase(purchase_id):
         usage_json=json.dumps(usage_by_month(account, exclude_id=purchase.id)),
         item_names=item_names(account),
         back_month=month_of(purchase),
+        group_pos=group_positions([purchase]).get(purchase.id),
     )
 
 

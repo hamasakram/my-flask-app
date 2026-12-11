@@ -49,6 +49,30 @@
 .rp-check.is-near { background: var(--tint-amber); color: var(--tint-amber-text); box-shadow: inset 0 0 0 1px var(--tint-amber-border); }
 .rp-check.is-over { background: var(--tint-red); color: var(--tint-red-text); box-shadow: inset 0 0 0 1.5px var(--tint-red-border); font-weight: 600; }
 
+/* ---- item lines (one or more items in one purchase) ---- */
+.rp-lines { grid-column: 1 / -1; display: grid; gap: 0.75rem; }
+.rp-line { position: relative; }
+.rp-line-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 1.1rem; }
+.rp-line-head, .rp-line-sum { display: none; }
+.rp-form.is-multi .rp-line { padding: 0.75rem 0.9rem 0.8rem; border-radius: 12px; background: rgba(255, 250, 247, 0.75);
+    box-shadow: inset 3px 0 0 rgba(186, 38, 56, 0.55), inset 0 0 0 1px rgba(122, 32, 48, 0.14); }
+.rp-form.is-multi .rp-line-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.45rem; }
+.rp-line-no { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #8a2a3a; }
+.rp-line-remove { border: 0; background: none; padding: 0.2rem 0.35rem; font: inherit; font-size: 0.8rem; font-weight: 650; color: var(--tint-red-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 6px; }
+.rp-line-remove:hover { background: var(--tint-red); }
+.rp-form.is-multi .rp-line-sum { display: flex; flex-wrap: wrap; gap: 0.2rem 1.1rem; margin-top: 0.55rem; font-size: 0.84rem; color: var(--muted); }
+.rp-line-sum b { color: var(--text); font-variant-numeric: tabular-nums; }
+.rp-line-sum .is-total b { color: #7c1016; }
+.rp-form.is-multi .rp-rate-note { display: none; }
+.rp-add-line { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; margin-top: -0.2rem; }
+.rp-add-line .field-note { margin: 0; }
+.rp-line.is-new { animation: rp-line-in 0.32s ease-out both; }
+@keyframes rp-line-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .rp-line.is-new { animation: none; } }
+.rp-grp { display: inline-block; margin-top: 0.15rem; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 750; letter-spacing: 0.02em;
+    background: var(--tint-blue); color: var(--tint-blue-text); box-shadow: inset 0 0 0 1px var(--tint-blue-border); white-space: nowrap; }
+.rp-table tr.rp-in-group td:first-child { box-shadow: inset 3px 0 0 rgba(46, 72, 120, 0.35); }
+
 /* ---- table ---- */
 .rp-month-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .rp-month-nav form { display: flex; gap: 0.45rem; align-items: center; margin: 0; }
@@ -66,7 +90,8 @@
 .rp-chip-over { margin-left: 0.4rem; }
 .rp-sub { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 500; }
 
-@media (max-width: 1100px) { .rp-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .rp-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rp-line-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .rp-line-grid { grid-template-columns: 1fr 1fr; gap: 0.75rem; } .rp-line-grid .rp-line-item, .rp-line-grid > .form-group:nth-child(2) { grid-column: 1 / -1; } }
 @media (max-width: 860px) {
     .rp-limit { padding: 0.9rem 0.95rem; }
     .rp-limit-used { font-size: 1.35rem; }
@@ -104,11 +129,45 @@
 {% endmacro %}
 
 
+{% macro line(purchase=None, first=False, pct=18) %}
+{%- set sfx = '' if first else '__N__' -%}
+<div class="rp-line" data-line>
+    <div class="rp-line-head">
+        <span class="rp-line-no" data-line-no>Item 1</span>
+        <button type="button" class="rp-line-remove" data-remove-line aria-label="Remove this item">Remove</button>
+    </div>
+    <div class="rp-line-grid">
+        <div class="form-group rp-line-item">
+            <label for="item_name{{ sfx }}">Item / Material</label>
+            <input type="text" id="item_name{{ sfx }}" name="item_name" {% if first %}required{% endif %} maxlength="150" list="rana-item-names" autocomplete="off"
+                   value="{{ purchase.item_name if purchase else '' }}" placeholder="e.g. BOPP Plain, PET, Black Ink">
+        </div>
+        <div class="form-group">
+            <label for="size{{ sfx }}">Size <span class="field-hint">(optional)</span></label>
+            <input type="text" id="size{{ sfx }}" name="size" maxlength="60" value="{{ (purchase.size or '') if purchase else '' }}" placeholder="e.g. 620 mm / 18 mic">
+        </div>
+        <div class="form-group">
+            <label for="quantity_kg{{ sfx }}">Quantity (KG)</label>
+            <input type="number" id="quantity_kg{{ sfx }}" name="quantity_kg" {% if first %}required{% endif %} step="0.001" min="0.001" inputmode="decimal"
+                   value="{{ '%g'|format(purchase.quantity_kg) if purchase else '' }}" placeholder="0">
+        </div>
+        <div class="form-group">
+            <label for="base_rate{{ sfx }}">Base Rate / KG (₨)</label>
+            <input type="number" id="base_rate{{ sfx }}" name="base_rate" {% if first %}required{% endif %} step="0.0001" min="0.0001" inputmode="decimal"
+                   value="{{ '%g'|format(purchase.base_rate) if purchase else '' }}" placeholder="0.00">
+            {% if first %}<small class="field-note rp-rate-note">Rate before the {{ '%g'|format(pct) }}% is added</small>{% endif %}
+        </div>
+    </div>
+    <div class="rp-line-sum" data-line-sum></div>
+</div>
+{% endmacro %}
+
+
 {% macro form(account, usage_json, item_names, purchase=None, return_month=None, submit_label='Save Purchase') %}
 {% set pct = (purchase.markup_percent if purchase else account.markup_percent) %}
 <form method="POST" class="form-grid rp-form" id="rana-purchase-form"
       data-usage='{{ usage_json }}' data-limit="{{ account.monthly_limit_kg }}" data-markup="{{ pct }}"
-      data-account="{{ account.name }}">
+      data-account="{{ account.name }}" data-multi="{{ 'off' if purchase else 'on' }}">
     {% if return_month %}<input type="hidden" name="return_month" value="{{ return_month }}">{% endif %}
     <div class="form-group">
         <label for="purchase_date">Date</label>
@@ -116,38 +175,30 @@
                value="{{ purchase.purchase_date.strftime('%Y-%m-%d') if purchase else '' }}">
     </div>
     <div class="form-group">
-        <label for="item_name">Item / Material</label>
-        <input type="text" id="item_name" name="item_name" required maxlength="150" list="rana-item-names" autocomplete="off"
-               value="{{ purchase.item_name if purchase else '' }}" placeholder="e.g. BOPP Plain, PET, Metalize">
-        <datalist id="rana-item-names">{% for name in item_names %}<option value="{{ name }}">{% endfor %}</datalist>
-    </div>
-    <div class="form-group">
-        <label for="size">Size <span class="field-hint">(optional)</span></label>
-        <input type="text" id="size" name="size" maxlength="60" value="{{ (purchase.size or '') if purchase else '' }}" placeholder="e.g. 620 mm / 18 mic">
-    </div>
-    <div class="form-group">
         <label for="bill_no">Bill / Invoice No. <span class="field-hint">(optional)</span></label>
         <input type="text" id="bill_no" name="bill_no" maxlength="60" value="{{ (purchase.bill_no or '') if purchase else '' }}">
     </div>
+    <datalist id="rana-item-names">{% for name in item_names %}<option value="{{ name }}">{% endfor %}</datalist>
 
-    <div class="rp-section">Quantity &amp; rate</div>
-    <div class="form-group">
-        <label for="quantity_kg">Quantity (KG)</label>
-        <input type="number" id="quantity_kg" name="quantity_kg" required step="0.001" min="0.001" inputmode="decimal"
-               value="{{ '%g'|format(purchase.quantity_kg) if purchase else '' }}" placeholder="0">
+    <div class="rp-section" data-items-title>Item, quantity &amp; rate</div>
+    <div class="rp-lines" data-lines>
+        {{ line(purchase, True, pct) }}
     </div>
-    <div class="form-group">
-        <label for="base_rate">Base Rate / KG (₨)</label>
-        <input type="number" id="base_rate" name="base_rate" required step="0.0001" min="0.0001" inputmode="decimal"
-               value="{{ '%g'|format(purchase.base_rate) if purchase else '' }}" placeholder="0.00">
-        <small class="field-note">Rate before the {{ '%g'|format(pct) }}% is added</small>
+    {% if not purchase %}
+    <template data-line-template>{{ line(None, False, pct) }}</template>
+    <div class="rp-add-line">
+        <button type="button" class="btn btn-secondary btn-sm" data-add-line>+ Add another item</button>
+        <small class="field-note">Optional — for a bill with more than one item. Each item is saved as its own purchase with the same date and bill no.</small>
     </div>
+    {% endif %}
 
     <div class="rp-readouts" aria-live="polite">
-        <div class="rp-readout"><span>Rate + {{ '%g'|format(pct) }}%</span><output data-out="rate">0.00</output><small>Base rate × {{ '%g'|format(1 + pct / 100) }}</small></div>
-        <div class="rp-readout"><span>Base amount</span><output data-out="base">0.00</output><small>KG × base rate</small></div>
+        <div class="rp-readout" data-first-box>
+            <span data-first-label>Rate + {{ '%g'|format(pct) }}%</span><output data-out="rate">0.00</output><small data-first-note>Base rate × {{ '%g'|format(1 + pct / 100) }}</small>
+        </div>
+        <div class="rp-readout"><span>Base amount</span><output data-out="base">0.00</output><small data-base-note>KG × base rate</small></div>
         <div class="rp-readout is-markup"><span>{{ '%g'|format(pct) }}% amount</span><output data-out="markup">0.00</output><small>Added on top</small></div>
-        <div class="rp-readout is-total"><span>Total payable</span><output data-out="total">0.00</output><small>Owed to {{ account.name }}</small></div>
+        <div class="rp-readout is-total"><span data-total-label>Total payable</span><output data-out="total">0.00</output><small>Owed to {{ account.name }}</small></div>
     </div>
     <div class="rp-check" data-month-check hidden></div>
 
@@ -156,7 +207,7 @@
         <textarea id="notes" name="notes" rows="2" placeholder="Party / job it was bought for, delivery details…">{{ (purchase.notes or '') if purchase else '' }}</textarea>
     </div>
     <div class="form-actions">
-        <button type="submit" class="btn btn-primary">{{ submit_label }}</button>
+        <button type="submit" class="btn btn-primary" data-submit-label="{{ submit_label }}">{{ submit_label }}</button>
         {{ caller() if caller is defined else '' }}
     </div>
 </form>
@@ -195,7 +246,19 @@
     }
     const money = (v) => round(v, 2).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const kg = (v) => v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
-    const num = (id) => { const v = parseFloat(($(id) || {}).value); return isFinite(v) && v > 0 ? v : 0; };
+    const val = (input) => { const v = parseFloat((input || {}).value); return isFinite(v) && v > 0 ? v : 0; };
+    const lines = form.querySelector('[data-lines]');
+    const tpl = form.querySelector('[data-line-template]');
+    const addBtn = form.querySelector('[data-add-line]');
+    const title = form.querySelector('[data-items-title]');
+    const submit = form.querySelector('button[type="submit"][data-submit-label]');
+    const firstLabel = form.querySelector('[data-first-label]');
+    const firstNote = form.querySelector('[data-first-note]');
+    const baseNote = form.querySelector('[data-base-note]');
+    const totalLabel = form.querySelector('[data-total-label]');
+    const firstLabelText = firstLabel ? firstLabel.textContent : '';
+    const firstNoteText = firstNote ? firstNote.textContent : '';
+    let lineSeq = 1;
 
     // Default date: today in Pakistan (UTC+5), only on the new-purchase form.
     const date = $('purchase_date');
@@ -204,17 +267,97 @@
         date.value = pk.toISOString().slice(0, 10);
     }
 
+    const allLines = () => Array.from(lines.querySelectorAll('[data-line]'));
+    const field = (line, name) => line.querySelector('[name="' + name + '"]');
+    const isBlank = (line) => ['item_name', 'size', 'quantity_kg', 'base_rate'].every((n) => !(field(line, n).value || '').trim());
+
+    function relabel() {
+        const list = allLines();
+        const multi = list.length > 1;
+        form.classList.toggle('is-multi', multi);
+        list.forEach(function (line, i) {
+            const no = line.querySelector('[data-line-no]');
+            if (no) no.textContent = 'Item ' + (i + 1);
+            const rm = line.querySelector('[data-remove-line]');
+            if (rm) rm.hidden = !multi;
+            // Every line but the first is optional while it is left completely empty.
+            const need = i === 0 || !isBlank(line);
+            ['item_name', 'quantity_kg', 'base_rate'].forEach(function (n) { field(line, n).required = need; });
+        });
+        if (title) title.textContent = multi ? 'Items (' + list.length + ')' : 'Item, quantity & rate';
+    }
+
+    function addLine(focus) {
+        if (!tpl) return;
+        lineSeq += 1;
+        const html = tpl.innerHTML.split('__N__').join('_' + lineSeq);
+        const holder = document.createElement('div');
+        holder.innerHTML = html.trim();
+        const line = holder.firstElementChild;
+        line.classList.add('is-new');
+        lines.appendChild(line);
+        relabel();
+        update();
+        if (focus) field(line, 'item_name').focus();
+    }
+
+    addBtn && addBtn.addEventListener('click', function () { addLine(true); });
+    lines.addEventListener('click', function (event) {
+        const rm = event.target.closest('[data-remove-line]');
+        if (!rm) return;
+        const line = rm.closest('[data-line]');
+        if (allLines().length > 1) line.remove();
+        relabel();
+        update();
+    });
+
     function update() {
-        const q = num('quantity_kg');
-        const rate = num('base_rate');
-        const base = round(q * rate, 2);
-        const total = round(q * rate * (1 + pct / 100), 2);
-        out('rate').value = money(round(rate * (1 + pct / 100), 4));
+        const list = allLines();
+        const multi = list.length > 1;
+        let kgSum = 0, base = 0, total = 0, counted = 0, firstRate = 0;
+        list.forEach(function (line, i) {
+            const q = val(field(line, 'quantity_kg'));
+            const rate = val(field(line, 'base_rate'));
+            const lineBase = round(q * rate, 2);
+            const lineTotal = round(q * rate * (1 + pct / 100), 2);
+            const withMarkup = round(rate * (1 + pct / 100), 4);
+            if (i === 0) firstRate = withMarkup;
+            if (q || rate) counted += 1;
+            kgSum += q; base += lineBase; total += lineTotal;
+            const sum = line.querySelector('[data-line-sum]');
+            if (sum) {
+                sum.innerHTML = q && rate
+                    ? '<span>Rate + ' + pct + '%: <b>' + money(withMarkup) + '</b>/kg</span>'
+                      + '<span>Base: <b>' + money(lineBase) + '</b></span>'
+                      + '<span class="is-total">Total: <b>₨' + money(lineTotal) + '</b></span>'
+                    : '<span>Enter KG and base rate to see this item\'s total.</span>';
+            }
+        });
+        kgSum = round(kgSum, 3); base = round(base, 2); total = round(total, 2);
+        if (multi) {
+            firstLabel.textContent = 'Total KG';
+            out('rate').value = kg(kgSum);
+            firstNote.textContent = counted + ' item' + (counted === 1 ? '' : 's');
+            if (baseNote) baseNote.textContent = 'All items, before ' + pct + '%';
+            if (totalLabel) totalLabel.textContent = 'Total payable (all items)';
+        } else {
+            firstLabel.textContent = firstLabelText;
+            out('rate').value = money(firstRate);
+            firstNote.textContent = firstNoteText;
+            if (baseNote) baseNote.textContent = 'KG × base rate';
+            if (totalLabel) totalLabel.textContent = 'Total payable';
+        }
         out('base').value = money(base);
         out('markup').value = money(round(total - base, 2));
         out('total').value = money(total);
+        const filled = list.filter(function (line, i) { return i === 0 || !isBlank(line); }).length;
+        if (submit && form.dataset.multi === 'on') {
+            submit.textContent = filled > 1 ? 'Save ' + filled + ' Items' : submit.dataset.submitLabel;
+        }
+        relabel();
 
-        // Monthly limit check for the month of the chosen date.
+        // Monthly limit check for the month of the chosen date (all items together).
+        const q = kgSum;
         const d = date && date.value ? date.value.split('-') : null;
         if (!check) return;
         if (!d || d.length < 2 || !limit) { check.hidden = true; return; }
@@ -223,6 +366,7 @@
         const used = round(parseFloat(usage[key]) || 0, 3);
         const after = round(used + q, 3);
         const left = round(limit - after, 3);
+        const what = multi ? 'these ' + list.length + ' items' : 'this purchase';
         check.hidden = false;
         check.classList.remove('is-near', 'is-over');
         if (!q) {
@@ -237,16 +381,17 @@
         }
         if (left < 0) {
             check.classList.add('is-over');
-            check.textContent = label + ': ' + kg(used) + ' kg used → ' + kg(after) + ' kg after this purchase — '
+            check.textContent = label + ': ' + kg(used) + ' kg used → ' + kg(after) + ' kg after ' + what + ' — '
                 + kg(-left) + ' kg OVER the ' + kg(limit) + ' kg monthly limit of ' + account + '. You can still save.';
         } else {
             if (after >= limit * 0.85) check.classList.add('is-near');
-            check.textContent = label + ': ' + kg(used) + ' kg used → ' + kg(after) + ' kg after this purchase · '
+            check.textContent = label + ': ' + kg(used) + ' kg used → ' + kg(after) + ' kg after ' + what + ' · '
                 + (left === 0 ? 'limit reached' : kg(left) + ' kg left of ' + kg(limit) + ' kg');
         }
     }
     form.addEventListener('input', update);
     form.addEventListener('change', update);
+    relabel();
     update();
 })();
 </script>

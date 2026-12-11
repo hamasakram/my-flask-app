@@ -1844,6 +1844,8 @@ class AccountPurchase(db.Model):
     markup_amount = db.Column(db.Float, nullable=False)  # the 18% on the base amount
     total_amount = db.Column(db.Float, nullable=False)  # base amount + markup = what is owed
     notes = db.Column(db.Text)
+    # Items saved together from one multi-item purchase share this id (None = single item).
+    entry_group = db.Column(db.String(32), index=True)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 

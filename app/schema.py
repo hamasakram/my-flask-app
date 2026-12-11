@@ -108,6 +108,9 @@ COLUMN_MIGRATIONS = {
         "extra_charges": "TEXT",
         "extra_charges_total": "FLOAT DEFAULT 0",
     },
+    "account_purchases": {
+        "entry_group": "VARCHAR(32)",
+    },
     "hall_stock_items": {
         "roll_weights": "TEXT",
     },

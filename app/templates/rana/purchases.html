@@ -72,10 +72,11 @@
         </thead>
         <tbody>
             {% for p in purchases %}
-            <tr>
+            {% set gp = group_pos.get(p.id) %}
+            <tr{% if gp %} class="rp-in-group"{% endif %}>
                 {% if can_edit %}<td class="table-actions rp-col-edit"><a href="{{ url_for('rana.edit_purchase', purchase_id=p.id) }}" class="btn btn-sm btn-secondary">Edit</a></td>{% endif %}
                 <td class="gk-date">{{ p.purchase_date.strftime('%d-%m-%Y') }}</td>
-                <td class="rp-item"><strong>{{ p.item_name }}</strong></td>
+                <td class="rp-item"><strong>{{ p.item_name }}</strong>{% if gp %}<span class="rp-grp" title="Saved together in one purchase">Item {{ gp[0] }} of {{ gp[1] }}</span>{% endif %}</td>
                 <td class="rp-nowrap">{{ p.size or '—' }}</td>
                 <td class="rp-nowrap">{{ p.bill_no or '—' }}</td>
                 <td class="num">{{ p.quantity_kg|kg }}</td>

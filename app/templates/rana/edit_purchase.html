@@ -16,6 +16,7 @@
         </div>
     </div>
     <div class="card">
+        {% if group_pos %}<p class="callout callout-blue rp-group-note">This is item {{ group_pos[0] }} of {{ group_pos[1] }} saved together in one purchase{% if purchase.bill_no %} (Bill {{ purchase.bill_no }}){% endif %}. Changes here apply to this item only — edit the other items from the Purchases list.</p>{% endif %}
         <p class="field-note gk-intro">Amounts are worked out again from the KG and base rate (+ {{ purchase.markup_label }}, the rate this purchase was saved with). The month check leaves out this purchase's old KG.</p>
         {% call pf.form(account, usage_json, item_names, purchase=purchase, submit_label='Save Changes') %}
             <a href="{{ url_for('rana.purchases', month=back_month) }}" class="btn btn-secondary">Cancel</a>
