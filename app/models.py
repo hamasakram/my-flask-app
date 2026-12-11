@@ -1791,3 +1791,95 @@ class DataBackup(db.Model):
     key = db.Column(db.String(100), unique=True, nullable=False)
     payload = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# Rana Enterprises module: a buying account (Rana Enterprises) where every
+# purchase costs base rate + 18%, with a monthly quantity limit (4,000 kg),
+# and the payments made against it. Built for more than one account, though
+# the app currently has one.
+# ---------------------------------------------------------------------------
+
+
+class PurchaseAccount(db.Model):
+    __tablename__ = "purchase_accounts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False, unique=True)
+    # Added on top of the base rate of every purchase (18 = base rate × 1.18).
+    markup_percent = db.Column(db.Float, nullable=False, default=18.0)
+    # Most that can be bought through the account in one calendar month.
+    monthly_limit_kg = db.Column(db.Float, nullable=False, default=4000.0)
+    # Amount already owed to the account before records started here (0 = none).
+    opening_balance = db.Column(db.Float, nullable=False, default=0.0)
+    opening_date = db.Column(db.Date)
+    notes = db.Column(db.Text)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    @property
+    def multiplier(self) -> float:
+        return 1 + float(self.markup_percent or 0) / 100
+
+    @property
+    def markup_label(self) -> str:
+        return f"{float(self.markup_percent or 0):g}%"
+
+
+class AccountPurchase(db.Model):
+    __tablename__ = "account_purchases"
+
+    id = db.Column(db.Integer, primary_key=True)
+    account_id = db.Column(db.Integer, db.ForeignKey("purchase_accounts.id"), nullable=False, index=True)
+    purchase_date = db.Column(db.Date, nullable=False, index=True)
+    item_name = db.Column(db.String(150), nullable=False)
+    size = db.Column(db.String(60))
+    bill_no = db.Column(db.String(60))
+    quantity_kg = db.Column(db.Float, nullable=False)
+    base_rate = db.Column(db.Float, nullable=False)  # per KG, before the markup
+    # The account's markup when this purchase was saved (kept, so a later change of the
+    # account's % never alters old purchases).
+    markup_percent = db.Column(db.Float, nullable=False, default=18.0)
+    base_amount = db.Column(db.Float, nullable=False)  # kg × base rate
+    markup_amount = db.Column(db.Float, nullable=False)  # the 18% on the base amount
+    total_amount = db.Column(db.Float, nullable=False)  # base amount + markup = what is owed
+    notes = db.Column(db.Text)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    account = db.relationship("PurchaseAccount")
+
+    @property
+    def rate_with_markup(self) -> float:
+        return round(float(self.base_rate or 0) * (1 + float(self.markup_percent or 0) / 100), 4)
+
+    @property
+    def markup_label(self) -> str:
+        return f"{float(self.markup_percent or 0):g}%"
+
+
+class AccountPayment(db.Model):
+    __tablename__ = "account_payments"
+
+    METHODS = ("Bank Transfer", "Cheque", "Cash", "Online")
+
+    id = db.Column(db.Integer, primary_key=True)
+    account_id = db.Column(db.Integer, db.ForeignKey("purchase_accounts.id"), nullable=False, index=True)
+    payment_date = db.Column(db.Date, nullable=False, index=True)
+    amount = db.Column(db.Float, nullable=False)
+    method = db.Column(db.String(30), nullable=False, default="Bank Transfer")
+    paid_from = db.Column(db.String(120))  # which bank / account the money came from (text)
+    reference = db.Column(db.String(80))  # cheque no. / transaction id
+    notes = db.Column(db.Text)
+    # Optional proof (image or PDF), stored in the database like the other screenshots.
+    screenshot_filename = db.Column(db.String(255))
+    screenshot_data = db.deferred(db.Column(db.LargeBinary))
+    screenshot_mimetype = db.Column(db.String(100))
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    account = db.relationship("PurchaseAccount")
+
+    @property
+    def has_proof(self) -> bool:
+        return bool(self.screenshot_filename)

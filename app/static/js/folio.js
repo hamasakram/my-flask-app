@@ -44,10 +44,11 @@
         calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
         loan: '<path d="M4 7h11l-3-3M20 17H9l3 3"/>',
         handshake: '<path d="m11 17 2 2a1.4 1.4 0 0 0 2-2"/><path d="m14 14 2.5 2.5a1.4 1.4 0 0 0 2-2l-3.9-3.9a3 3 0 0 0-4.2 0l-.9.9a1.4 1.4 0 0 1-2-2l2.8-2.8a5 5 0 0 1 5.6-1L21 7"/><path d="M3 7l3.5-2 3 1M3 14l4 4"/>',
-        search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'
+        search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+        gauge: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/><path d="M12 7v1.5M6.6 9.2l1 1M17.4 9.2l-1 1"/>'
     };
     var RULES = [
-        [/dashboard/i, 'dashboard'], [/pdf/i, 'pdf'], [/setting/i, 'settings'], [/user/i, 'users'],
+        [/dashboard/i, 'dashboard'], [/pdf/i, 'pdf'], [/setting/i, 'settings'], [/user/i, 'users'], [/limit/i, 'gauge'],
         [/purchase|to purchase/i, 'cart'], [/invoice|bill|receipt|confirmation/i, 'invoice'],
         [/loan/i, 'loan'], [/partner|investor/i, 'handshake'], [/transfer/i, 'swap'],
         [/bank/i, 'bank'], [/rokar|roznamcha/i, 'calendar'], [/ledger|aging|account/i, 'ledger'],

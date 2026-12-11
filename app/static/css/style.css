@@ -1239,6 +1239,7 @@ main.with-sidebar .module-cards { grid-template-columns: repeat(auto-fill, minma
 .module-card-home { --mod: #7c3aed; --mod-ink: #6d28d9; --mod-wash: rgba(139, 92, 246, 0.14); }
 .module-card-bank { --mod: #0284c7; --mod-ink: #036394; --mod-wash: rgba(14, 165, 233, 0.15); }
 .module-card-jobs { --mod: #0d9488; --mod-ink: #0d6b63; --mod-wash: rgba(20, 184, 166, 0.15); }
+.module-card-rana { --mod: #b45309; --mod-ink: #8a3f07; --mod-wash: rgba(217, 119, 6, 0.15); }
 
 .module-card-icon {
     width: 3rem;

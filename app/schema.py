@@ -845,6 +845,15 @@ def ensure_schema():
             db.session.rollback()
             logging.getLogger(__name__).exception("One-time data step %s failed", one_time.__name__)
 
+    # Rana Enterprises module: make sure its account exists (18% markup, 4,000 kg a month).
+    try:
+        from app.services.rana_account import ensure_default_account
+
+        ensure_default_account()
+    except Exception:  # noqa: BLE001 - logged, app keeps booting
+        db.session.rollback()
+        logging.getLogger(__name__).exception("Rana Enterprises account setup failed")
+
     blob_type = "BYTEA" if db.engine.dialect.name == "postgresql" else "BLOB"
     _add_column_if_missing("sh_payment_screenshots", "screenshot_data", blob_type)
     _add_column_if_missing("sh_payment_screenshots", "screenshot_mimetype", "VARCHAR(100)")
