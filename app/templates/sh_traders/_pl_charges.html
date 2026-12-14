@@ -139,8 +139,78 @@ input#charges_display { font-weight: 750; font-size: 1.02rem; color: var(--tint-
         profit: document.getElementById('profit_display'),
         loss: document.getElementById('loss_display'),
     };
-    const num = (id) => parseFloat(document.getElementById(id)?.value) || 0;
     const fmt = (v) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtKg = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    const val = (row, name) => parseFloat(row.querySelector('[name="' + name + '"]')?.value) || 0;
+
+    // Items: one line per material / size (_pl_items.html). Each line shows its own totals;
+    // the record's totals add every line up (same as the server).
+    const itemList = form.querySelector('[data-item-list]');
+    const itemTemplate = form.querySelector('[data-item-template]');
+    let itemSeq = itemList ? itemList.querySelectorAll('[data-item-line]').length : 0;
+
+    function itemTotals() {
+        const totals = { purchase: 0, sold: 0, purchaseKg: 0, soldKg: 0, count: 0 };
+        if (!itemList) return totals;
+        itemList.querySelectorAll('[data-item-line]').forEach(function (row) {
+            const pKg = val(row, 'purchase_kg');
+            const sKg = val(row, 'sold_kg');
+            const p = pKg * val(row, 'purchase_rate_per_kg');
+            const s = sKg * val(row, 'sold_rate_per_kg');
+            row.querySelector('[data-line-purchase]').value = fmt(p);
+            row.querySelector('[data-line-sold]').value = fmt(s);
+            const result = row.querySelector('[data-item-result]');
+            const filled = p > 0 && s > 0;
+            const net = s - p;
+            result.textContent = filled ? (net < 0 ? 'Loss ₨ ' + fmt(-net) : 'Profit ₨ ' + fmt(net)) : '';
+            result.classList.toggle('is-loss', filled && net < 0);
+            result.classList.toggle('is-profit', filled && net >= 0);
+            totals.purchase += p;
+            totals.sold += s;
+            totals.purchaseKg += pKg;
+            totals.soldKg += sKg;
+            totals.count += 1;
+        });
+        return totals;
+    }
+
+    function syncItems() {
+        if (!itemList) return;
+        const rows = itemList.querySelectorAll('[data-item-line]');
+        rows.forEach(function (row, index) {
+            row.querySelector('[data-item-no]').textContent = rows.length > 1 ? 'Item ' + (index + 1) : 'Item';
+            row.querySelector('[data-item-remove]').hidden = rows.length < 2;
+        });
+        form.querySelectorAll('[data-items-word]').forEach(function (el) {
+            el.textContent = rows.length > 1 ? ' — all ' + rows.length + ' items' : '';
+        });
+    }
+
+    form.querySelector('[data-item-add]')?.addEventListener('click', function () {
+        const rows = itemList.querySelectorAll('[data-item-line]');
+        const last = rows[rows.length - 1];
+        const html = itemTemplate.innerHTML.replace(/__N__/g, 'n' + (itemSeq++));
+        const holder = document.createElement('div');
+        holder.innerHTML = html.trim();
+        const row = holder.firstElementChild;
+        // A new size of the same material: carry the material name over.
+        const lastName = last?.querySelector('[name="material_name"]')?.value || '';
+        row.querySelector('[name="material_name"]').value = lastName;
+        row.classList.add('is-new');
+        itemList.appendChild(row);
+        syncItems();
+        update();
+        (lastName ? row.querySelector('[name="size"]') : row.querySelector('[name="material_name"]')).focus();
+    });
+
+    itemList?.addEventListener('click', function (event) {
+        const btn = event.target.closest('[data-item-remove]');
+        if (!btn) return;
+        if (itemList.querySelectorAll('[data-item-line]').length < 2) return;
+        btn.closest('[data-item-line]').remove();
+        syncItems();
+        update();
+    });
 
     function chargesTotal() {
         let total = 0;
@@ -151,14 +221,23 @@ input#charges_display { font-weight: 750; font-size: 1.02rem; color: var(--tint-
         return total;
     }
 
+    const kgNote = {
+        purchase: form.querySelector('[data-kg-purchase]'),
+        sold: form.querySelector('[data-kg-sold]'),
+    };
     function update() {
-        const pTotal = num('purchase_kg') * num('purchase_rate_per_kg');
-        const sTotal = num('sold_kg') * num('sold_rate_per_kg');
+        const items = itemTotals();
+        const pTotal = items.purchase;
+        const sTotal = items.sold;
         const gross = sTotal - pTotal;
         const charges = chargesTotal();
         const final = gross - charges;
         out.purchase.value = fmt(pTotal);
         out.sold.value = fmt(sTotal);
+        if (kgNote.purchase) {
+            kgNote.purchase.textContent = items.count > 1 ? fmtKg(items.purchaseKg) + ' KG in all' : 'KG × Purchase Rate / KG';
+            kgNote.sold.textContent = items.count > 1 ? fmtKg(items.soldKg) + ' KG in all' : 'KG × Sold Rate / KG';
+        }
         out.gross.value = gross < 0 ? '−' + fmt(Math.abs(gross)) + ' (loss)' : fmt(gross);
         out.gross.classList.toggle('is-loss', gross < 0);
         out.gross.classList.toggle('is-profit', gross > 0);
@@ -222,6 +301,7 @@ input#charges_display { font-weight: 750; font-size: 1.02rem; color: var(--tint-
 
     form.addEventListener('input', update);
     syncRemoveButtons();
+    syncItems();
     update();
 
     // Opened from "+ Add charges" on the records list: go straight to the charges.

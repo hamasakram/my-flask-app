@@ -2,6 +2,7 @@
 {% from "shared/macros.html" import row_actions with context %}
 {% from "sh_traders/macros.html" import sh_page_header %}
 {% from "sh_traders/_pl_charges.html" import charges_section, charges_styles, charges_script %}
+{% from "sh_traders/_pl_items.html" import items_section, items_styles %}
 {% from "sh_traders/bank_selector.html" import sh_bank_selector with context %}
 {% block title %}Profit / Loss Records - SH Traders{% endblock %}
 {% block content %}
@@ -30,44 +31,7 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="form-group">
-            <label for="material_name">Material Name</label>
-            <input type="text" id="material_name" name="material_name" required>
-        </div>
-        <div class="form-group">
-            <label for="size">Size</label>
-            <input type="text" id="size" name="size">
-        </div>
-
-        <div class="form-group full-width"><h3>Purchase</h3></div>
-        <div class="form-group">
-            <label for="purchase_kg">Quantity Purchased (Total KG)</label>
-            <input type="number" id="purchase_kg" name="purchase_kg" step="0.01" min="0.01" required>
-        </div>
-        <div class="form-group">
-            <label for="purchase_rate_per_kg">Purchase Rate / KG</label>
-            <input type="number" id="purchase_rate_per_kg" name="purchase_rate_per_kg" step="0.01" min="0.01" required>
-        </div>
-        <div class="form-group">
-            <label for="purchase_total_display">Purchase Total (auto)</label>
-            <input type="text" id="purchase_total_display" readonly class="readonly-field sh-readout" value="0.00">
-            <small class="field-note">KG × Purchase Rate / KG</small>
-        </div>
-
-        <div class="form-group full-width"><h3>Sale</h3></div>
-        <div class="form-group">
-            <label for="sold_kg">Total Sold (KG)</label>
-            <input type="number" id="sold_kg" name="sold_kg" step="0.01" min="0.01" required>
-        </div>
-        <div class="form-group">
-            <label for="sold_rate_per_kg">Sold Rate / KG</label>
-            <input type="number" id="sold_rate_per_kg" name="sold_rate_per_kg" step="0.01" min="0.01" required>
-        </div>
-        <div class="form-group">
-            <label for="sold_total_display">Sold Total (auto)</label>
-            <input type="text" id="sold_total_display" readonly class="readonly-field sh-readout" value="0.00">
-            <small class="field-note">KG × Sold Rate / KG</small>
-        </div>
+        {{ items_section() }}
 
         {{ charges_section() }}
 
@@ -158,19 +122,20 @@
             </thead>
             <tbody>
                 {% for r in records %}
-                <tr>
+                {% set multi = r.is_multi_item %}
+                <tr{% if multi %} class="pl-has-items"{% endif %}>
                     {% set edit_url = url_for('stock_edits.edit_sh_profit_loss', record_id=r.id) %}
                     {% if current_user.can_edit() %}
                     <td class="table-actions pl-col-edit"><a href="{{ edit_url }}" class="btn btn-sm btn-secondary" title="Edit this record or add extra charges">Edit</a></td>
                     {% endif %}
                     <td class="nowrap">{{ r.record_date.strftime('%d-%m-%Y') }}</td>
-                    <td><strong>{{ r.material_name }}</strong></td>
+                    <td><strong>{{ r.material_name }}</strong>{% if multi %}<span class="chip chip-violet pl-items-chip">{{ r.items|length }} items</span>{% endif %}</td>
                     <td>{{ r.size or '—' }}</td>
                     <td class="num">{{ "{:,.1f}".format(r.purchase_kg) }}</td>
-                    <td class="num">{{ "{:,.2f}".format(r.purchase_rate_per_kg) }}</td>
+                    <td class="num">{{ "{:,.2f}".format(r.purchase_rate_per_kg) }}{% if multi %}<span class="pl-avg">average</span>{% endif %}</td>
                     <td class="num"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.purchase_total) }}</td>
                     <td class="num">{{ "{:,.1f}".format(r.sold_kg) }}</td>
-                    <td class="num">{{ "{:,.2f}".format(r.sold_rate_per_kg) }}</td>
+                    <td class="num">{{ "{:,.2f}".format(r.sold_rate_per_kg) }}{% if multi %}<span class="pl-avg">average</span>{% endif %}</td>
                     <td class="num"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(r.sold_total) }}</td>
                     {% set gross = r.profit_before_charges %}
                     <td class="num {{ 'text-danger' if gross < 0 else '' }}">{% if gross < 0 %}−{% endif %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(gross|abs) }}</td>
@@ -194,6 +159,25 @@
                     ) }}
                     {% endif %}
                 </tr>
+                {% if multi %}
+                {% for it in r.items %}
+                {% set line = it.profit_before_charges %}
+                <tr class="pl-item-row">
+                    {% if current_user.can_edit() %}<td class="pl-col-edit"></td>{% endif %}
+                    <td><span class="pl-item-tag">Item {{ loop.index }}</span></td>
+                    <td class="pl-item-name">{{ it.material_name }}</td>
+                    <td>{{ it.size or '—' }}</td>
+                    <td class="num">{{ "{:,.1f}".format(it.purchase_kg) }}</td>
+                    <td class="num">{{ "{:,.2f}".format(it.purchase_rate_per_kg) }}</td>
+                    <td class="num"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(it.purchase_total) }}</td>
+                    <td class="num">{{ "{:,.1f}".format(it.sold_kg) }}</td>
+                    <td class="num">{{ "{:,.2f}".format(it.sold_rate_per_kg) }}</td>
+                    <td class="num"><span class="sh-cur">₨</span>{{ "{:,.2f}".format(it.sold_total) }}</td>
+                    <td class="num {{ 'text-danger' if line < 0 else '' }}">{% if line < 0 %}−{% endif %}<span class="sh-cur">₨</span>{{ "{:,.2f}".format(line|abs) }}</td>
+                    <td colspan="{% if current_user.can_edit() %}7{% else %}6{% endif %}"></td>
+                </tr>
+                {% endfor %}
+                {% endif %}
                 {% else %}
                 <tr><td colspan="{% if current_user.can_edit() %}18{% else %}16{% endif %}" class="empty">No profit / loss records yet</td></tr>
                 {% endfor %}
@@ -204,6 +188,7 @@
 {% endblock %}
 
 {% block scripts %}
+{{ items_styles() }}
 {{ charges_styles() }}
 {{ charges_script() }}
 <script>

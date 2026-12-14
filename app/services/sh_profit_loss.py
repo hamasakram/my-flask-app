@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from typing import Optional
 
 from app import db
-from app.models import ShProfitLossRecord
+from app.models import ShProfitLossItem, ShProfitLossRecord
 from app.services.sh_bank import filter_by_bank, get_current_sh_bank
 
 
@@ -25,8 +25,15 @@ def compute_profit_loss(
     profit_amount / loss_amount are the FINAL figures (after the charges), so every
     total, summary and PDF that adds them up shows the final profit.
     """
-    purchase_total = line_total(purchase_kg, purchase_rate_per_kg)
-    sold_total = line_total(sold_kg, sold_rate_per_kg)
+    return compute_from_totals(
+        line_total(purchase_kg, purchase_rate_per_kg),
+        line_total(sold_kg, sold_rate_per_kg),
+        extra_charges_total,
+    )
+
+
+def compute_from_totals(purchase_total: float, sold_total: float, extra_charges_total: float = 0.0) -> dict:
+    """``compute_profit_loss`` from the purchase / sold totals (all items added up)."""
     charges = round(float(extra_charges_total or 0), 2)
     net = sold_total - purchase_total - charges
     if net >= 0:
@@ -86,46 +93,128 @@ def parse_broker(raw: str, current: Optional[str] = None) -> str:
     return broker
 
 
+MAX_ITEMS = 30
+ITEM_FIELDS = (
+    "material_name",
+    "size",
+    "purchase_kg",
+    "purchase_rate_per_kg",
+    "sold_kg",
+    "sold_rate_per_kg",
+)
+
+
+def _join_short(values, sep: str, limit: int) -> str:
+    """Distinct values in order, joined; cut to the column's length."""
+    seen = []
+    for value in values:
+        if value and value not in seen:
+            seen.append(value)
+    text = sep.join(seen)
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def parse_items(form) -> list[dict]:
+    """Read the repeated item fields (one line per material / size).
+
+    Blank lines are skipped; a half-filled line is an error naming the item. Each item gets
+    its own purchase / sold totals (KG × rate, same as a single record).
+    """
+    columns = {name: form.getlist(name) for name in ITEM_FIELDS}
+    count = max(len(values) for values in columns.values())
+    several = count > 1
+    items = []
+    for index in range(count):
+        raw = {
+            name: (values[index] if index < len(values) else "").strip()
+            for name, values in columns.items()
+        }
+        if not any(raw.values()):
+            continue
+        prefix = f"Item {index + 1}: " if several else ""
+
+        def number(name: str, message: str) -> float:
+            text = raw[name].replace(",", "")
+            try:
+                value = float(text) if text else 0.0
+            except ValueError:
+                raise ValueError(f"{prefix}\"{raw[name]}\" is not a number.") from None
+            if value <= 0:
+                raise ValueError(prefix + message)
+            return value
+
+        if not raw["material_name"]:
+            raise ValueError(prefix + "Material name is required.")
+        purchase_kg = number("purchase_kg", "Quantity purchased (KG) must be greater than zero.")
+        purchase_rate = number("purchase_rate_per_kg", "Purchase rate per KG must be greater than zero.")
+        sold_kg = number("sold_kg", "Total sold (KG) must be greater than zero.")
+        sold_rate = number("sold_rate_per_kg", "Sold rate per KG must be greater than zero.")
+        items.append(
+            {
+                "material_name": raw["material_name"][:150],
+                "size": raw["size"][:100],
+                "purchase_kg": purchase_kg,
+                "purchase_rate_per_kg": purchase_rate,
+                "purchase_total": line_total(purchase_kg, purchase_rate),
+                "sold_kg": sold_kg,
+                "sold_rate_per_kg": sold_rate,
+                "sold_total": line_total(sold_kg, sold_rate),
+            }
+        )
+    if not items:
+        raise ValueError("Add at least one item: material name, KG and rates.")
+    if len(items) > MAX_ITEMS:
+        raise ValueError(f"A record can have at most {MAX_ITEMS} items.")
+    return items
+
+
 def build_record_from_form(form, current_broker: Optional[str] = None) -> dict:
-    material_name = form.get("material_name", "").strip()
-    size = form.get("size", "").strip()
     record_date = form.get("record_date")
     broker = parse_broker(form.get("broker"), current_broker)
     notes = form.get("notes", "").strip()
 
-    purchase_kg = form.get("purchase_kg", type=float)
-    purchase_rate = form.get("purchase_rate_per_kg", type=float)
-    sold_kg = form.get("sold_kg", type=float)
-    sold_rate = form.get("sold_rate_per_kg", type=float)
-
     if not record_date:
         raise ValueError("Date is required.")
-    if not material_name:
-        raise ValueError("Material name is required.")
-    if not purchase_kg or purchase_kg <= 0:
-        raise ValueError("Quantity purchased (KG) must be greater than zero.")
-    if not purchase_rate or purchase_rate <= 0:
-        raise ValueError("Purchase rate per KG must be greater than zero.")
-    if not sold_kg or sold_kg <= 0:
-        raise ValueError("Total sold (KG) must be greater than zero.")
-    if not sold_rate or sold_rate <= 0:
-        raise ValueError("Sold rate per KG must be greater than zero.")
+    items = parse_items(form)
+
+    if len(items) == 1:
+        # One item: saved exactly as before (no item rows).
+        only = items[0]
+        summary = {key: only[key] for key in only}
+        items = []
+    else:
+        purchase_kg = sum(item["purchase_kg"] for item in items)
+        sold_kg = sum(item["sold_kg"] for item in items)
+        purchase_total = sum(item["purchase_total"] for item in items)
+        sold_total = sum(item["sold_total"] for item in items)
+        summary = {
+            "material_name": _join_short((i["material_name"] for i in items), " + ", 150),
+            "size": _join_short((i["size"] for i in items), " / ", 100),
+            "purchase_kg": purchase_kg,
+            # Average rates (total ÷ KG); each item keeps its own rate.
+            "purchase_rate_per_kg": purchase_total / purchase_kg,
+            "purchase_total": purchase_total,
+            "sold_kg": sold_kg,
+            "sold_rate_per_kg": sold_total / sold_kg,
+            "sold_total": sold_total,
+        }
 
     charges = parse_extra_charges(form)
-    amounts = compute_profit_loss(
-        purchase_kg, purchase_rate, sold_kg, sold_rate, sum(c["amount"] for c in charges)
+    amounts = compute_from_totals(
+        summary["purchase_total"], summary["sold_total"], sum(c["amount"] for c in charges)
     )
     return {
         "extra_charges": json.dumps(charges) if charges else None,
         "record_date": record_date,
-        "material_name": material_name,
-        "size": size,
-        "purchase_kg": purchase_kg,
-        "purchase_rate_per_kg": purchase_rate,
-        "sold_kg": sold_kg,
-        "sold_rate_per_kg": sold_rate,
+        "material_name": summary["material_name"],
+        "size": summary["size"],
+        "purchase_kg": summary["purchase_kg"],
+        "purchase_rate_per_kg": summary["purchase_rate_per_kg"],
+        "sold_kg": summary["sold_kg"],
+        "sold_rate_per_kg": summary["sold_rate_per_kg"],
         "broker": broker,
         "notes": notes or None,
+        "items": items,
         **amounts,
     }
 
@@ -152,12 +241,23 @@ def apply_record_fields(record: ShProfitLossRecord, data: dict, record_date) -> 
     record.loss_amount = data["loss_amount"]
     record.broker = data["broker"]
     record.notes = data["notes"]
+    # Item rows only for 2+ items; going back to one item removes them (delete-orphan).
+    record.items = [
+        ShProfitLossItem(position=position, **item)
+        for position, item in enumerate(data.get("items") or [])
+    ]
 
 
-def scoped_records_query():
-    return filter_by_bank(ShProfitLossRecord.query, ShProfitLossRecord).order_by(
+def scoped_records_query(with_items: bool = False):
+    query = filter_by_bank(ShProfitLossRecord.query, ShProfitLossRecord).order_by(
         ShProfitLossRecord.record_date.desc(), ShProfitLossRecord.id.desc()
     )
+    if with_items:
+        # Pages that list each record's items load them in one extra query.
+        from sqlalchemy.orm import selectinload
+
+        query = query.options(selectinload(ShProfitLossRecord.items))
+    return query
 
 
 def get_broker_summaries(records: list[ShProfitLossRecord]) -> dict:

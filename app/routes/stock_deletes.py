@@ -38,6 +38,7 @@ from app.models import (
     ShInvestorSale,
     ShInvestorSalePayment,
     ShPartnerCompany,
+    ShProfitLossItem,
     ShProfitLossRecord,
     ShPurchase,
     ShSupplierCompany,
@@ -513,6 +514,7 @@ def delete_sh_profit_loss(record_id):
         "ShProfitLossRecord",
         f"Deleted SH profit/loss #{record_id}",
         url_for("sh_main.profit_loss"),
+        children=ShProfitLossItem.query.filter_by(record_id=record.id),
     )
 
 

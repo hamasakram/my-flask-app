@@ -73,6 +73,74 @@ def _broker_cell(record) -> str:
     return f"{_esc(record.broker_label)}<br/><font color='#6B7280' size='6.5'>{lines}</font>"
 
 
+def _items_table(record, styles) -> Table:
+    """Multi-item record: one row per item (material, size, KG, rates, totals, profit)."""
+    cell = ParagraphStyle("PLItemCell", parent=styles["Normal"], fontSize=8, leading=10)
+    num = ParagraphStyle("PLItemNum", parent=cell, alignment=TA_RIGHT)
+    head = ParagraphStyle("PLItemHead", parent=cell, fontName="Helvetica-Bold", textColor=colors.white)
+    head_num = ParagraphStyle("PLItemHeadNum", parent=head, alignment=TA_RIGHT)
+    bold_num = ParagraphStyle("PLItemBoldNum", parent=num, fontName="Helvetica-Bold")
+
+    def profit_text(value: float) -> str:
+        return _money(value) if value >= 0 else f"({_money(abs(value))})"
+
+    data = [
+        [Paragraph("#", head), Paragraph("Material", head), Paragraph("Size", head)]
+        + [
+            Paragraph(text, head_num)
+            for text in ("Pur. KG", "Pur. Rate", "Pur. Total", "Sold KG", "Sold Rate", "Sold Total", "Profit")
+        ]
+    ]
+    for index, item in enumerate(record.items, start=1):
+        data.append(
+            [
+                Paragraph(str(index), cell),
+                Paragraph(_esc(item.material_name), cell),
+                Paragraph(_esc(item.size or "—"), cell),
+                Paragraph(_kg(item.purchase_kg), num),
+                Paragraph(_money(item.purchase_rate_per_kg), num),
+                Paragraph(_money(item.purchase_total), num),
+                Paragraph(_kg(item.sold_kg), num),
+                Paragraph(_money(item.sold_rate_per_kg), num),
+                Paragraph(_money(item.sold_total), num),
+                Paragraph(profit_text(item.profit_before_charges), num),
+            ]
+        )
+    data.append(
+        [
+            Paragraph("", cell),
+            Paragraph("<b>Total</b>", cell),
+            Paragraph("", cell),
+            Paragraph(_kg(record.purchase_kg), bold_num),
+            Paragraph("", num),
+            Paragraph(_money(record.purchase_total), bold_num),
+            Paragraph(_kg(record.sold_kg), bold_num),
+            Paragraph("", num),
+            Paragraph(_money(record.sold_total), bold_num),
+            Paragraph(profit_text(record.profit_before_charges), bold_num),
+        ]
+    )
+    widths = [0.28, 1.25, 0.7, 0.55, 0.6, 0.78, 0.55, 0.6, 0.78, 0.71]
+    table = Table(data, colWidths=[w * inch for w in widths], repeatRows=1)
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), BRAND_RED),
+                ("BACKGROUND", (0, -1), (-1, -1), HEADER_BG),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, ALT_ROW]),
+                ("BOX", (0, 0), (-1, -1), 1, BORDER_GREY),
+                ("INNERGRID", (0, 0), (-1, -1), 0.4, BORDER_GREY),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ]
+        )
+    )
+    return table
+
+
 def generate_profit_loss_record_pdf(record: ShProfitLossRecord) -> BytesIO:
     buffer = BytesIO()
     doc = SimpleDocTemplate(
@@ -124,18 +192,25 @@ def generate_profit_loss_record_pdf(record: ShProfitLossRecord) -> BytesIO:
         )
     )
 
+    multi = record.is_multi_item
+    if multi:
+        elements.append(_items_table(record, styles))
+        elements.append(Spacer(1, 12))
+    avg = " (average)" if multi else ""
     rows = [
         ["Field", "Value"],
         ["Material Name", record.material_name],
         ["Size", record.size or "—"],
+        ["Items", str(len(record.items))] if multi else None,
         ["Purchased By", record.broker_label],
         ["Quantity Purchased (KG)", _kg(record.purchase_kg)],
-        ["Purchase Rate / KG", f"Rs {_money(record.purchase_rate_per_kg)}"],
+        [f"Purchase Rate / KG{avg}", f"Rs {_money(round(record.purchase_rate_per_kg, 2))}"],
         ["Purchase Total", f"Rs {_money(record.purchase_total)}"],
         ["Total Sold (KG)", _kg(record.sold_kg)],
-        ["Sold Rate / KG", f"Rs {_money(record.sold_rate_per_kg)}"],
+        [f"Sold Rate / KG{avg}", f"Rs {_money(round(record.sold_rate_per_kg, 2))}"],
         ["Sold Total", f"Rs {_money(record.sold_total)}"],
     ]
+    rows = [row for row in rows if row]
     gross = record.profit_before_charges
     charges = record.charges_list
     if charges:
@@ -237,7 +312,7 @@ def generate_profit_loss_record_pdf(record: ShProfitLossRecord) -> BytesIO:
 
 
 def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
-    query = scoped_records_query()
+    query = scoped_records_query(with_items=True)
     if broker:
         query = query.filter(ShProfitLossRecord.broker == broker)
     records = query.all()
@@ -389,11 +464,18 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
             Paragraph("Broker", head),
         ]
     ]
+    sub = ParagraphStyle("SubCell", parent=cell, fontSize=6.5, leading=8, textColor=GREY_TEXT)
+    group_styles = []
     for index, record in enumerate(records):
+        first_row = len(data)
+        multi = record.is_multi_item
+        material = _esc(record.material_name)
+        if multi:
+            material += f"<br/><font color='#6B7280'>{len(record.items)} items</font>"
         data.append(
             [
                 Paragraph(record.record_date.strftime("%d-%m-%Y"), cell),
-                Paragraph(_esc(record.material_name), cell),
+                Paragraph(material, cell),
                 Paragraph(_esc(record.size or "—"), cell),
                 Paragraph(_kg(record.purchase_kg), cell),
                 Paragraph(_money(record.purchase_rate_per_kg), cell),
@@ -413,6 +495,31 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
                 Paragraph(_broker_cell(record), cell),
             ]
         )
+        if multi:
+            for number, item in enumerate(record.items, start=1):
+                line = item.profit_before_charges
+                data.append(
+                    [
+                        Paragraph(f"Item {number}", sub),
+                        Paragraph(_esc(item.material_name), sub),
+                        Paragraph(_esc(item.size or "—"), sub),
+                        Paragraph(_kg(item.purchase_kg), sub),
+                        Paragraph(_money(item.purchase_rate_per_kg), sub),
+                        Paragraph(_money(item.purchase_total), sub),
+                        Paragraph(_kg(item.sold_kg), sub),
+                        Paragraph(_money(item.sold_rate_per_kg), sub),
+                        Paragraph(_money(item.sold_total), sub),
+                        Paragraph(_money(line) if line >= 0 else f"({_money(abs(line))})", sub),
+                    ]
+                    + [Paragraph("", sub)] * 4
+                )
+        last_row = len(data) - 1
+        group_styles.append(("BACKGROUND", (0, first_row), (-1, last_row), ALT_ROW if index % 2 else colors.white))
+        if multi:
+            # The item rows hang under their record: no lines between them.
+            group_styles.append(("LINEBELOW", (0, first_row), (-1, last_row - 1), 0.25, colors.HexColor("#F1F1F1")))
+            group_styles.append(("TOPPADDING", (0, first_row + 1), (-1, last_row), 1.5))
+            group_styles.append(("BOTTOMPADDING", (0, first_row + 1), (-1, last_row), 1.5))
 
     if len(data) == 1:
         data.append([Paragraph("No records yet.", cell)] + [Paragraph("", cell)] * 13)
@@ -444,8 +551,8 @@ def generate_profit_loss_report_pdf(broker: str | None = None) -> BytesIO:
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("TOPPADDING", (0, 0), (-1, -1), 4),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ALT_ROW]),
             ]
+            + group_styles
         )
     )
     elements.append(detail_table)

@@ -849,6 +849,24 @@ class ShProfitLossRecord(db.Model):
 
     bank = db.relationship("ShBank")
     created_by = db.relationship("User", foreign_keys=[created_by_id])
+    # Several items (different sizes) in one record. Only stored when there are 2 or more;
+    # the record's own material / size / KG / rate / total columns then hold the summary
+    # (names and sizes joined, KG and totals added up, rates = total ÷ KG).
+    items = db.relationship(
+        "ShProfitLossItem",
+        order_by="ShProfitLossItem.position",
+        cascade="all, delete-orphan",
+        back_populates="record",
+    )
+
+    @property
+    def item_lines(self) -> list:
+        """The record's items — or the record itself as its only item (single-item records)."""
+        return list(self.items) if self.items else [self]
+
+    @property
+    def is_multi_item(self) -> bool:
+        return len(self.items) > 1
 
     @property
     def broker_label(self) -> str:
@@ -901,6 +919,35 @@ class ShProfitLossRecord(db.Model):
         """Profit after extra charges (negative = loss)."""
         return self.net_result - self.charges_total
 
+
+
+class ShProfitLossItem(db.Model):
+    """One item (material + size) of a multi-item profit/loss record."""
+
+    __tablename__ = "sh_profit_loss_items"
+
+    id = db.Column(db.Integer, primary_key=True)
+    record_id = db.Column(
+        db.Integer,
+        db.ForeignKey("sh_profit_loss_records.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    position = db.Column(db.Integer, nullable=False, default=0)
+    material_name = db.Column(db.String(150), nullable=False)
+    size = db.Column(db.String(100), default="")
+    purchase_kg = db.Column(db.Float, nullable=False)
+    purchase_rate_per_kg = db.Column(db.Float, nullable=False)
+    purchase_total = db.Column(db.Float, nullable=False)
+    sold_kg = db.Column(db.Float, nullable=False)
+    sold_rate_per_kg = db.Column(db.Float, nullable=False)
+    sold_total = db.Column(db.Float, nullable=False)
+
+    record = db.relationship("ShProfitLossRecord", back_populates="items")
+
+    @property
+    def profit_before_charges(self) -> float:
+        return float(self.sold_total or 0) - float(self.purchase_total or 0)
 
 class ShInvestorPurchase(db.Model):
     """Investor stock purchase — internal record only, no ledger impact."""

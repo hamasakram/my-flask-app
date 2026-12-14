@@ -436,7 +436,7 @@ def profit_loss():
         flash("Profit / loss record saved.", "success")
         return redirect(url_for("sh_main.profit_loss"))
 
-    records = scoped_records_query().all()
+    records = scoped_records_query(with_items=True).all()
     from app.services.sh_profit_loss import (
         broker_choices,
         get_broker_summaries,

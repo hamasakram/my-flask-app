@@ -1,0 +1,123 @@
+{# Profit / Loss form: the items (one line per material / size). Used by the new-record form
+   and the edit page; the live totals are worked out in charges_script (_pl_charges.html).
+   Every line sends the same field names (material_name, size, purchase_kg …), read with
+   getlist by sh_profit_loss.parse_items. #}
+
+{% macro _num(value) -%}
+{%- if value is none or value == '' -%}{%- elif value == value|round(0) -%}{{ '%d' % value }}{%- else -%}{{ value }}{%- endif -%}
+{%- endmacro %}
+
+{% macro item_line(item=None, n='0') %}
+<div class="invoice-line-row pl-item" data-item-line>
+    <div class="pl-item-head">
+        <span class="pl-item-no line-label" data-item-no>Item 1</span>
+        <span class="pl-item-result" data-item-result></span>
+        <button type="button" class="btn btn-secondary btn-sm pl-item-remove" data-item-remove aria-label="Remove this item">Remove</button>
+    </div>
+    <div class="pl-item-grid">
+        <div class="form-group pl-span-2">
+            <label for="material_name__{{ n }}">Material Name</label>
+            <input type="text" id="material_name__{{ n }}" name="material_name" value="{{ item.material_name if item else '' }}" maxlength="150" autocomplete="off" required>
+        </div>
+        <div class="form-group">
+            <label for="size__{{ n }}">Size</label>
+            <input type="text" id="size__{{ n }}" name="size" value="{{ (item.size or '') if item else '' }}" maxlength="100" autocomplete="off">
+        </div>
+
+        <div class="pl-item-sub">Purchase</div>
+        <div class="form-group">
+            <label for="purchase_kg__{{ n }}">Quantity Purchased (KG)</label>
+            <input type="number" id="purchase_kg__{{ n }}" name="purchase_kg" value="{{ _num(item.purchase_kg) if item else '' }}" step="0.01" min="0.01" inputmode="decimal" required>
+        </div>
+        <div class="form-group">
+            <label for="purchase_rate_per_kg__{{ n }}">Purchase Rate / KG</label>
+            <input type="number" id="purchase_rate_per_kg__{{ n }}" name="purchase_rate_per_kg" value="{{ _num(item.purchase_rate_per_kg) if item else '' }}" step="0.01" min="0.01" inputmode="decimal" required>
+        </div>
+        <div class="form-group pl-out-group">
+            <label>Purchase Total (auto)</label>
+            <output class="pl-line-out" data-line-purchase>0.00</output>
+        </div>
+
+        <div class="pl-item-sub">Sale</div>
+        <div class="form-group">
+            <label for="sold_kg__{{ n }}">Total Sold (KG)</label>
+            <input type="number" id="sold_kg__{{ n }}" name="sold_kg" value="{{ _num(item.sold_kg) if item else '' }}" step="0.01" min="0.01" inputmode="decimal" required>
+        </div>
+        <div class="form-group">
+            <label for="sold_rate_per_kg__{{ n }}">Sold Rate / KG</label>
+            <input type="number" id="sold_rate_per_kg__{{ n }}" name="sold_rate_per_kg" value="{{ _num(item.sold_rate_per_kg) if item else '' }}" step="0.01" min="0.01" inputmode="decimal" required>
+        </div>
+        <div class="form-group pl-out-group">
+            <label>Sold Total (auto)</label>
+            <output class="pl-line-out" data-line-sold>0.00</output>
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro items_section(record=None) %}
+<div class="form-group full-width"><h3>Items</h3></div>
+<div class="form-group full-width pl-items">
+    <small class="field-note pl-items-note">One line per item. Bought or sold more than one size? Use <strong>+ Add another item</strong> — each line has its own KG and rates, and the totals below add them all up.</small>
+    <div class="pl-item-list" data-item-list>
+        {% for item in (record.item_lines if record else [None]) %}
+            {{ item_line(item, loop.index0) }}
+        {% endfor %}
+    </div>
+    <template data-item-template>{{ item_line(None, '__N__') }}</template>
+    <div><button type="button" class="btn btn-secondary btn-sm" data-item-add>+ Add another item (different size)</button></div>
+</div>
+
+<div class="form-group full-width highlight-totals purchase-entry-grid pl-all-items" data-all-items>
+    <div class="form-group">
+        <label for="purchase_total_display">Purchase Total<span data-items-word></span> (auto)</label>
+        <input type="text" id="purchase_total_display" readonly class="readonly-field sh-readout" value="0.00">
+        <small class="field-note" data-kg-purchase>KG × Purchase Rate / KG</small>
+    </div>
+    <div class="form-group">
+        <label for="sold_total_display">Sold Total<span data-items-word></span> (auto)</label>
+        <input type="text" id="sold_total_display" readonly class="readonly-field sh-readout" value="0.00">
+        <small class="field-note" data-kg-sold>KG × Sold Rate / KG</small>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro items_styles() %}
+<style>
+.pl-items { gap: 0.6rem; }
+.pl-items-note { margin: -0.35rem 0 0.15rem; }
+.pl-item-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.invoice-line-row.pl-item { display: grid; gap: 0.7rem; padding: 0.85rem 1rem 1rem; margin: 0; }
+.pl-item-head { display: flex; align-items: center; gap: 0.75rem; }
+.pl-item-no { margin-right: auto; }
+.pl-item-result { font-size: 0.84rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pl-item-result.is-profit { color: var(--tint-green-text); }
+.pl-item-result.is-loss { color: var(--tint-red-text); }
+.pl-item-remove[hidden] { display: none; }
+.pl-item-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1rem; align-items: end; }
+.pl-item-grid .pl-span-2 { grid-column: span 2; }
+.pl-item-sub { grid-column: 1 / -1; margin: 0.15rem 0 -0.35rem; font-size: 0.72rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--rose-italic, #a8263b); opacity: 0.85; }
+.pl-line-out { display: flex; align-items: center; min-height: 2.65rem; padding: 0 0.8rem; border-radius: 10px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink, #2a1519); background: rgba(255, 250, 240, 0.85); box-shadow: inset 0 0 0 1px rgba(122, 32, 48, 0.12); }
+.pl-item.is-new { animation: pl-item-in 0.32s ease-out 1; }
+@keyframes pl-item-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pl-item.is-new { animation: none; } }
+.pl-all-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* records table: one sub-row per item under a multi-item record */
+.pl-items-chip { margin-left: 0.35rem; font-size: 0.7rem; vertical-align: 1px; }
+.pl-avg { display: block; font-size: 0.7rem; color: var(--muted); font-weight: 500; }
+tr.pl-item-row > td { padding-top: 0.28rem; padding-bottom: 0.28rem; font-size: 0.82rem; color: var(--muted); background: rgba(255, 250, 244, 0.6); border-top: 0; }
+tr.pl-item-row > td.pl-item-name { padding-left: 1.4rem; color: var(--ink, #2a1519); }
+tr.pl-item-row > td.pl-item-name::before { content: "↳ "; color: var(--muted); }
+tr.pl-item-row .pl-item-tag { font-size: 0.72rem; font-weight: 650; white-space: nowrap; }
+tr.pl-has-items > td { border-bottom-color: transparent; }
+@media (max-width: 860px) {
+    .pl-item-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pl-item-grid .pl-span-2 { grid-column: 1 / -1; }
+    .pl-all-items { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+    .pl-item-grid { gap: 0.6rem 0.65rem; }
+    .pl-item-grid .pl-out-group { grid-column: 1 / -1; }
+}
+</style>
+{% endmacro %}
