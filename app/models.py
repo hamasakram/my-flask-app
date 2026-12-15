@@ -326,12 +326,15 @@ class HallStockItem(db.Model):
 
 
 class HallStockMovement(db.Model):
-    """Transfer into machine hall, or material used from machine hall."""
+    """Transfer into machine hall, material used from machine hall, or material moved back
+    from machine hall to in hall (return)."""
 
     __tablename__ = "hall_stock_movements"
 
     TYPE_TRANSFER = "transfer"
     TYPE_USED = "used"
+    # Machine Hall -> In Hall: source_item_id = the Machine Hall row, dest_item_id = In Hall.
+    TYPE_RETURN = "return"
 
     id = db.Column(db.Integer, primary_key=True)
     movement_type = db.Column(db.String(20), nullable=False)
@@ -350,6 +353,13 @@ class HallStockMovement(db.Model):
     notes = db.Column(db.Text)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    @property
+    def roll_groups(self) -> list:
+        """Weights of the rolls moved, grouped: [(168.8, 5), (30.0, 1)]."""
+        from app.services.hall_stock import group_rolls, load_rolls
+
+        return group_rolls(load_rolls(self.roll_weights))
 
     @property
     def before_stock_count(self) -> bool:

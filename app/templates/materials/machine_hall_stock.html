@@ -15,6 +15,12 @@
 .mh-panel-icon svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mh-icon-use { background: linear-gradient(180deg, #e0782b 0%, #b45309 100%); }
 .mh-icon-add { background: linear-gradient(180deg, #3d73d1 0%, #1d4ed8 100%); }
+.mh-icon-back { background: linear-gradient(180deg, #17a091 0%, #0f766e 100%); }
+.mh-back-panel { background: radial-gradient(120% 120% at 0% 0%, rgba(15, 138, 126, 0.10) 0%, rgba(15, 138, 126, 0) 55%), var(--glass-sheen, none), var(--glass-bg-strong, #fff); }
+.mh-back-panel .mh-roll-note { font-size: 0.78rem; color: var(--muted); margin: 0.2rem 0 0; }
+.mh-back-panel .mh-roll-note.is-ok { color: var(--tint-green-text, #166534); font-weight: 600; }
+.mh-back-panel .mh-roll-note.is-bad { color: var(--tint-red-text, #991b1b); font-weight: 600; }
+.mh-back-panel input[readonly] { opacity: 0.75; }
 .mh-panel-title { display: flex; align-items: flex-start; gap: 0.75rem; }
 .mh-use-panel { background: radial-gradient(120% 120% at 0% 0%, rgba(245, 158, 11, 0.11) 0%, rgba(245, 158, 11, 0) 55%), var(--glass-sheen, none), var(--glass-bg-strong, #fff); }
 .mh-hint { font-size: 0.8rem; color: var(--muted); min-height: 1em; }
@@ -89,6 +95,9 @@
         {% if items %}
         <a href="#mh-use" class="ih-btn ih-btn-primary">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Record usage
+        </a>
+        <a href="#mh-back" class="ih-btn ih-btn-quiet">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Move back to In Hall
         </a>
         {% endif %}
         <a href="#hs-add-card" class="ih-btn {{ 'ih-btn-quiet' if items else 'ih-btn-primary' }}">
@@ -211,6 +220,62 @@
     {% endif %}
 </section>
 
+<section class="card ih-panel mh-back-panel" id="mh-back" aria-labelledby="mh-back-title">
+    <div class="ih-panel-head">
+        <div class="mh-panel-title">
+            <span class="mh-panel-icon mh-icon-back" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span>
+            <div>
+                <h2 id="mh-back-title">Move back to In Hall</h2>
+                <p>Material that came back from the machine unused. Takes it off this Machine Hall row and adds it to the same material in In Hall.</p>
+            </div>
+        </div>
+    </div>
+    {% if not items %}
+    <p class="empty-state">Nothing in Machine Hall to move back.</p>
+    {% else %}
+    <form method="POST" class="ih-form" id="back-form">
+        <input type="hidden" name="action" value="return">
+        <div class="ih-field ih-span-2">
+            <label for="back_item_id">Which material</label>
+            <select id="back_item_id" name="item_id" required>
+                <option value="">Select machine hall material</option>
+                {% for item in items %}
+                <option value="{{ item.id }}" data-kg="{{ item.kg or 0 }}" data-rolls="{{ item.rolls_left or 0 }}">
+                    {{ item.material_name }} · {{ item.material_type }}{% if item.size %} · {{ item.size }}{% endif %}{% if item.micron %} · {{ item.micron }}μ{% endif %}
+                    — {{ "{:,.3f}".format(item.kg or 0) }} kg
+                </option>
+                {% endfor %}
+            </select>
+            <small class="field-note mh-hint" id="back-hint"></small>
+        </div>
+        <div class="ih-field ih-wide-phone">
+            <label for="back_date">Date</label>
+            <input type="date" id="back_date" name="movement_date" required>
+        </div>
+        <div class="ih-field ih-half-phone">
+            <label for="back_kg">KG to move back</label>
+            <input type="number" id="back_kg" name="gross_kg" step="0.001" min="0.001" inputmode="decimal" required>
+        </div>
+        <div class="ih-field ih-half-phone">
+            <label for="back_rolls">Rolls <small>(optional)</small></label>
+            <input type="number" id="back_rolls" name="rolls" step="0.01" min="0" inputmode="decimal">
+        </div>
+        <div class="ih-field ih-wide-phone">
+            <label for="back_roll_spec">Roll weights <small>(optional)</small></label>
+            <input type="text" id="back_roll_spec" name="roll_spec" placeholder="45.5 + 30x2" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="back-roll-note">
+            <p class="mh-roll-note" id="back-roll-note" aria-live="polite">Weigh the rolls to keep them in the In Hall roll list. Sets the KG and rolls.</p>
+        </div>
+        <div class="ih-field ih-span-2">
+            <label for="back_notes">Notes <small>(optional)</small></label>
+            <input type="text" id="back_notes" name="notes" placeholder="e.g. job finished, extra rolls returned">
+        </div>
+        <div class="ih-form-foot">
+            <button type="submit" class="ih-btn ih-btn-primary">Move back to In Hall</button>
+        </div>
+    </form>
+    {% endif %}
+</section>
+
 <section class="card ih-panel" id="hs-add-card" aria-labelledby="mh-add-title">
     <div class="ih-panel-head">
         <div class="mh-panel-title">
@@ -306,6 +371,9 @@
                         <button type="button" class="ih-act ih-act-go" data-mh-use="{{ item.id }}" aria-label="Record usage of {{ label }}">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Use
                         </button>
+                        <button type="button" class="ih-act" data-mh-back="{{ item.id }}" aria-label="Move {{ label }} back to In Hall">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back to In Hall
+                        </button>
                         <a href="{{ url_for('materials.edit_hall_stock', item_id=item.id) }}" class="ih-act" aria-label="Edit {{ label }}">Edit</a>
                         <form method="POST" action="{{ url_for('materials.delete_hall_stock', item_id=item.id) }}" class="inline-action-form" onsubmit="return confirm('Delete this record permanently?');">
                             <button type="submit" class="ih-act ih-act-del" aria-label="Delete {{ label }}">Delete</button>
@@ -324,6 +392,55 @@
         {% endfor %}
     </div>
 </section>
+
+{# ------------------------------------------------------------------ Moved back history #}
+{% if returns %}
+<section class="card ih-tx mh-history" aria-labelledby="mh-back-history-title">
+    <div class="gl-head"><h2 id="mh-back-history-title">Moved back to In Hall</h2><span class="gl-head-note">{{ returns|length }} record{{ '' if returns|length == 1 else 's' }}</span></div>
+    <div class="table-scroll">
+        <table class="data-table gl-stack">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Material</th>
+                    <th>Type</th>
+                    <th>Size</th>
+                    <th>Micron</th>
+                    <th class="num">KG</th>
+                    <th class="num">Rolls</th>
+                    <th>Roll weights</th>
+                    <th>Notes</th>
+                    {% if can_edit %}<th><span class="sr-only">Actions</span></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in returns %}
+                <tr>
+                    <td data-label="Date" class="ih-num nowrap">{{ row.movement_date.strftime('%d-%m-%Y') }}</td>
+                    <td class="gl-title gl-wrap">{{ row.material_name }}</td>
+                    <td data-label="Type">{{ row.material_type or '—' }}</td>
+                    <td data-label="Size">{{ row.size or '—' }}</td>
+                    <td data-label="Micron">{{ row.micron or '—' }}</td>
+                    <td data-label="KG" class="num"><span class="gl-kg">{{ "{:,.3f}".format(row.gross_kg or 0) }}</span></td>
+                    <td data-label="Rolls" class="num">{% if row.rolls %}{{ "{:,.2f}".format(row.rolls) }}{% else %}—{% endif %}</td>
+                    <td data-label="Roll weights">{% if row.roll_weights %}{{ roll_pills(row.roll_groups) }}{% else %}—{% endif %}</td>
+                    <td data-label="Notes" class="gl-wrap">{{ row.notes or '—' }}</td>
+                    {% if can_edit %}
+                    <td class="table-actions">
+                        <form method="POST" action="{{ url_for('materials.delete_hall_return', movement_id=row.id) }}" class="inline-action-form"
+                              onsubmit="return confirm({{ ('Delete this record? ' ~ '{:,.3f}'.format(row.gross_kg or 0) ~ ' kg of ' ~ row.material_name ~ ' will be taken off In Hall and put back on Machine Hall.')|tojson|forceescape }});">
+                            <input type="hidden" name="next" value="{{ url_for('materials.machine_hall_stock') }}">
+                            <button type="submit" class="ih-act ih-act-del">Delete</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
 
 {# ------------------------------------------------------------------ Usage history #}
 <section class="card ih-tx mh-history" aria-labelledby="mh-history-title">
@@ -378,6 +495,81 @@
 {% endblock %}
 
 {% block scripts %}
+{% if current_user.can_edit() %}{% include "materials/_ih_rolls_js.html" %}{% endif %}
+<script>
+(function () {
+    // Move back to In Hall: today's date (this device's clock), left-at-machine hint, and
+    // roll weights that fill in the KG and roll count (same rules as the server).
+    var form = document.getElementById('back-form');
+    if (!form) return;
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var now = new Date();
+    var date = document.getElementById('back_date');
+    if (date && !date.value) date.value = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    var select = document.getElementById('back_item_id');
+    var hint = document.getElementById('back-hint');
+    var kg = document.getElementById('back_kg');
+    var rolls = document.getElementById('back_rolls');
+    var spec = document.getElementById('back_roll_spec');
+    var note = document.getElementById('back-roll-note');
+    var plain = note ? note.textContent : '';
+    function current() {
+        var opt = select.options[select.selectedIndex];
+        return opt && opt.value ? { kg: parseFloat(opt.dataset.kg) || 0, rolls: parseFloat(opt.dataset.rolls) || 0 } : null;
+    }
+    function showLeft() {
+        var now = current();
+        if (!now) { hint.textContent = ''; kg.removeAttribute('max'); rolls.removeAttribute('max'); return; }
+        var opt = select.options[select.selectedIndex];
+        hint.textContent = 'At the machine now: ' + opt.dataset.kg + ' kg · ' + opt.dataset.rolls + ' rolls';
+        kg.max = opt.dataset.kg;
+        if (now.rolls > 0) rolls.max = opt.dataset.rolls; else rolls.removeAttribute('max');
+        if (spec && spec.value.trim()) spec.dispatchEvent(new Event('input'));
+    }
+    select.addEventListener('change', showLeft);
+    if (spec && window.IHRolls) {
+        spec.addEventListener('input', function () {
+            var parsed = window.IHRolls.parse(spec.value);
+            note.classList.remove('is-ok', 'is-bad');
+            if (!spec.value.trim()) {
+                note.textContent = plain;
+                kg.readOnly = false;
+                rolls.readOnly = false;
+                return;
+            }
+            if (parsed.error) {
+                note.textContent = parsed.error;
+                note.classList.add('is-bad');
+                return;
+            }
+            var total = parsed.rolls.reduce(function (a, b) { return a + b; }, 0);
+            total = Math.round(total * 1000) / 1000;
+            kg.value = total;
+            rolls.value = parsed.rolls.length;
+            kg.readOnly = true;
+            rolls.readOnly = true;
+            var text = parsed.rolls.length + ' roll' + (parsed.rolls.length === 1 ? '' : 's') + ' = ' + total.toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' kg';
+            var now = current();
+            var problem = '';
+            if (now && total > now.kg + 0.0001) problem = 'only ' + now.kg.toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' kg is at the machine';
+            else if (now && now.rolls > 0 && parsed.rolls.length > now.rolls) problem = 'only ' + now.rolls + ' roll' + (now.rolls === 1 ? '' : 's') + ' at the machine';
+            note.textContent = problem ? text + ' — ' + problem : text;
+            note.classList.add(problem ? 'is-bad' : 'is-ok');
+        });
+    }
+    showLeft();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mh-back]'), function (btn) {
+        btn.addEventListener('click', function () {
+            select.value = btn.getAttribute('data-mh-back');
+            select.dispatchEvent(new Event('change'));
+            var panel = document.getElementById('mh-back');
+            var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            panel.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+            kg.focus({ preventScroll: true });
+        });
+    });
+})();
+</script>
 <script>
 (function () {
     var dateInput = document.getElementById('movement_date');

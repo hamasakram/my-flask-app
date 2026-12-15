@@ -576,6 +576,181 @@ def undo_transfer(movement: HallStockMovement, user_id: int | None = None) -> di
     }
 
 
+def return_to_in_hall(form, user_id: int | None) -> HallStockMovement:
+    """Move material back from Machine Hall to In Hall (e.g. rolls not used at the machine).
+
+    Takes the KG (and rolls) off the Machine Hall row and adds them to the In Hall row with the
+    same name, type, size and micron (a new In Hall row if there is none). Optional roll
+    weights ("45.2 + 30x2") go into the In Hall roll list; they set the KG and roll count.
+    """
+    item_id = form.get("item_id", type=int)
+    rolls_raw = form.get("rolls", "")
+    rolls = form.get("rolls", type=float) if str(rolls_raw).strip() else None
+    gross_kg = form.get("gross_kg", type=float)
+    roll_list = parse_roll_spec(form.get("roll_spec", ""))
+    notes = _clean(form.get("notes", ""))
+    date_raw = form.get("movement_date")
+    if not date_raw:
+        raise ValueError("Date is required.")
+    movement_date = datetime.strptime(date_raw, "%Y-%m-%d").date()
+
+    if not item_id:
+        raise ValueError("Select the Machine Hall material to move back.")
+    item = db.session.get(HallStockItem, item_id)
+    if not item or item.location != HallStockItem.LOCATION_MACHINE:
+        raise ValueError("Selected material is not in Machine Hall stock.")
+
+    if roll_list:
+        gross_kg = round(sum(roll_list), 3)
+        rolls = float(len(roll_list))
+    if gross_kg is None or gross_kg <= 0:
+        raise ValueError("KG to move back must be greater than zero.")
+    if rolls is not None and rolls < 0:
+        raise ValueError("Rolls cannot be negative.")
+
+    item.kg = _subtract_optional(item.kg, gross_kg, "KG to move back")
+    if rolls and item.rolls_left is not None:
+        # A Machine Hall row kept by KG only (no roll count) just loses the KG.
+        item.rolls_left = _subtract_optional(item.rolls_left, rolls, "Rolls to move back")
+
+    dest = find_matching_item(
+        HallStockItem.LOCATION_IN_HALL,
+        item.material_name,
+        item.material_type,
+        item.size or "",
+        item.micron or "",
+    )
+    if dest:
+        dest.kg = _add_optional(dest.kg, gross_kg)
+        if rolls:
+            dest.rolls_left = _add_optional(dest.rolls_left, rolls)
+        if roll_list:
+            dest.roll_weights = dump_rolls(load_rolls(dest.roll_weights) + roll_list)
+    else:
+        dest = HallStockItem(
+            location=HallStockItem.LOCATION_IN_HALL,
+            material_name=item.material_name,
+            material_type=item.material_type,
+            size=item.size or "",
+            micron=item.micron or "",
+            rolls_left=rolls,
+            kg=gross_kg,
+            roll_weights=dump_rolls(roll_list),
+            created_by_id=user_id,
+        )
+        db.session.add(dest)
+        db.session.flush()
+
+    movement = HallStockMovement(
+        movement_type=HallStockMovement.TYPE_RETURN,
+        movement_date=movement_date,
+        source_item_id=item.id,
+        dest_item_id=dest.id,
+        material_name=item.material_name,
+        material_type=item.material_type,
+        size=item.size or "",
+        micron=item.micron or "",
+        gross_kg=gross_kg,
+        rolls=rolls,
+        roll_weights=dump_rolls(roll_list),
+        notes=notes or None,
+        created_by_id=user_id,
+    )
+    db.session.add(movement)
+    return movement
+
+
+def undo_return(movement: HallStockMovement, user_id: int | None = None) -> dict:
+    """Reverse a move back to In Hall: take its KG/rolls (and roll weights) off In Hall and put
+    them back on Machine Hall, then remove the record. Blocked if In Hall no longer has it."""
+    if movement.movement_type != HallStockMovement.TYPE_RETURN:
+        raise ValueError("Only moves back to In Hall can be undone here.")
+    if is_before_stock_count(movement):
+        return _delete_history_only(movement)
+
+    kg = float(movement.gross_kg or 0)
+    rolls = float(movement.rolls or 0)
+    name = movement.material_name
+    in_hall_counted = is_before_in_hall_count(movement)
+    machine_counted = is_before_machine_count(movement)
+    keys = (name, movement.material_type or "", movement.size or "", movement.micron or "")
+    moved_at = movement.created_at
+
+    in_hall = db.session.get(HallStockItem, movement.dest_item_id) if movement.dest_item_id else None
+    if in_hall is None or in_hall.location != HallStockItem.LOCATION_IN_HALL:
+        in_hall = find_matching_item(HallStockItem.LOCATION_IN_HALL, *keys)
+    moved_rolls = load_rolls(movement.roll_weights)
+    if in_hall_counted:
+        in_hall = None  # In Hall was counted after this move: its count already reflects it.
+    elif in_hall is not None:
+        left = float(in_hall.kg or 0)
+        if kg > left + 0.0001:
+            raise ValueError(
+                f"Can't delete this record: {kg:,.3f} kg of {name} was moved back, but only "
+                f"{left:,.3f} kg is left in In Hall (the rest was already moved or used)."
+            )
+        in_hall.kg = _subtract_optional(in_hall.kg, kg, "KG") if kg else in_hall.kg
+        if rolls:
+            in_hall.rolls_left = max(0.0, float(in_hall.rolls_left or 0) - rolls)
+        if moved_rolls:
+            try:
+                in_hall.roll_weights = dump_rolls(_remove_rolls(load_rolls(in_hall.roll_weights), moved_rolls))
+            except ValueError:
+                pass  # those rolls were already sent on; the page flags any KG / roll difference
+    elif kg > 0.0001:
+        raise ValueError(f"Can't delete this record: {name} is no longer in In Hall stock.")
+
+    machine = db.session.get(HallStockItem, movement.source_item_id) if movement.source_item_id else None
+    if machine is None or machine.location != HallStockItem.LOCATION_MACHINE:
+        machine = find_matching_item(HallStockItem.LOCATION_MACHINE, *keys)
+    if machine_counted:
+        pass  # Machine Hall was counted after this move: its count already reflects it.
+    elif machine is not None:
+        machine.kg = _add_optional(machine.kg, kg) if kg else machine.kg
+        if rolls and machine.rolls_left is not None:
+            machine.rolls_left = _add_optional(machine.rolls_left, rolls)
+    else:
+        machine = HallStockItem(
+            location=HallStockItem.LOCATION_MACHINE,
+            material_name=name,
+            material_type=movement.material_type or "",
+            size=movement.size or "",
+            micron=movement.micron or "",
+            kg=kg or None,
+            rolls_left=rolls or None,
+            created_by_id=user_id,
+        )
+        db.session.add(machine)
+
+    db.session.delete(movement)
+    db.session.flush()
+
+    removed_in_hall_row = False
+    if in_hall is not None and float(in_hall.kg or 0) <= 0.0001 and float(in_hall.rolls_left or 0) <= 0.0001:
+        from app.models import HallStockPurchase
+
+        still_used = HallStockMovement.query.filter(
+            db.or_(
+                HallStockMovement.source_item_id == in_hall.id,
+                HallStockMovement.dest_item_id == in_hall.id,
+            )
+        ).count() + HallStockPurchase.query.filter(HallStockPurchase.item_id == in_hall.id).count()
+        # Only a row this move created (same moment) is removed; older empty rows stay.
+        made_by_this_move = (
+            moved_at is not None
+            and in_hall.created_at is not None
+            and abs((in_hall.created_at - moved_at).total_seconds()) < 5
+        )
+        if made_by_this_move and not still_used and not in_hall.roll_list:
+            db.session.delete(in_hall)
+            removed_in_hall_row = True
+    db.session.flush()
+    return {
+        "name": name, "kg": kg, "rolls": rolls, "removed_in_hall_row": removed_in_hall_row,
+        "in_hall_unchanged": in_hall_counted, "machine_unchanged": machine_counted,
+    }
+
+
 def record_machine_usage(form, user_id: int | None) -> HallStockMovement:
     item_id = form.get("item_id", type=int)
     used_kg = form.get("used_kg", type=float)

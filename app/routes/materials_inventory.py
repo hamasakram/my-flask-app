@@ -11,8 +11,10 @@ from app.services.hall_stock import (
     list_movements,
     parse_stock_fields,
     record_machine_usage,
+    return_to_in_hall,
     transfer_to_machine_hall,
     undo_machine_usage,
+    undo_return,
     undo_transfer,
     update_item_fields,
 )
@@ -414,10 +416,22 @@ def in_hall_stock():
             "roll_groups": group_rolls(moved),
         }
 
+    returns = list_movements(HallStockMovement.TYPE_RETURN)
+    return_info = {}
+    for movement in returns:
+        base, finish = family_of(movement)
+        moved = load_rolls(movement.roll_weights)
+        return_info[movement.id] = {
+            "label": f"{base} · {finish}" if finish else base,
+            "roll_groups": group_rolls(moved),
+        }
+
     return render_template(
         "materials/in_hall_stock.html",
         items=items,
         transfers=transfers,
+        returns=returns,
+        return_info=return_info,
         job_suggestions=_job_suggestions(),
         summary=summary,
         item_data=item_data,
@@ -461,6 +475,22 @@ def machine_hall_stock():
                 )
                 db.session.commit()
                 flash(f"Usage recorded for {movement.material_name}.", "success")
+            elif action == "return":
+                movement = return_to_in_hall(request.form, current_user.id)
+                db.session.flush()
+                log_audit(
+                    current_user.id,
+                    "CREATE",
+                    "HallStockMovement",
+                    movement.id,
+                    f"Moved {movement.gross_kg} kg of {movement.material_name} back to In Hall",
+                )
+                db.session.commit()
+                rolls = f" ({movement.rolls:,.2f} roll(s))" if movement.rolls else ""
+                flash(
+                    f"Moved {movement.gross_kg:,.3f} kg{rolls} of {movement.material_name} back to In Hall.",
+                    "success",
+                )
             else:
                 return _save_hall_entry(
                     HallStockItem.LOCATION_MACHINE, "materials.machine_hall_stock"
@@ -473,6 +503,7 @@ def machine_hall_stock():
         "materials/machine_hall_stock.html",
         items=list_items(HallStockItem.LOCATION_MACHINE),
         usages=list_movements(HallStockMovement.TYPE_USED),
+        returns=list_movements(HallStockMovement.TYPE_RETURN),
         job_suggestions=_job_suggestions(),
     )
 
@@ -541,6 +572,62 @@ def delete_hall_transfer(movement_id):
         "success",
     )
     return redirect(url_for("materials.in_hall_stock"))
+
+
+def _hall_next(default_endpoint: str) -> str:
+    """Local page to go back to after a delete (the In Hall or Machine Hall page)."""
+    target = (request.form.get("next") or "").strip()
+    if target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return url_for(default_endpoint)
+
+
+@materials_bp.route("/hall-return/<int:movement_id>/delete", methods=["POST"])
+@login_required
+def delete_hall_return(movement_id):
+    require_edit_access()
+    movement = db.session.get(HallStockMovement, movement_id)
+    if movement is None or movement.movement_type != HallStockMovement.TYPE_RETURN:
+        abort(404)
+    back = _hall_next("materials.machine_hall_stock")
+    summary = (
+        f"Deleted move back #{movement_id}: {movement.gross_kg or 0:,.3f} kg of "
+        f"{movement.material_name} taken off In Hall and put back on Machine Hall"
+    )
+    try:
+        result = undo_return(movement, current_user.id)
+        log_audit(current_user.id, "DELETE", "HallStockMovement", movement_id, summary)
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+        return redirect(back)
+    rolls = f" and {result['rolls']:,.2f} roll(s)" if result["rolls"] else ""
+    if result.get("history_only"):
+        flash(
+            f"Record deleted ({result['name']}). It was made before the stock count, "
+            "so the counted In Hall and Machine Hall stock was not changed.",
+            "success",
+        )
+    elif result.get("in_hall_unchanged"):
+        flash(
+            f"Record deleted: {result['kg']:,.3f} kg{rolls} of {result['name']} put back on Machine Hall. "
+            "It was made before the In Hall stock count, so In Hall stock was not changed.",
+            "success",
+        )
+    elif result.get("machine_unchanged"):
+        flash(
+            f"Record deleted: {result['kg']:,.3f} kg{rolls} of {result['name']} taken off In Hall. "
+            "It was made before the Machine Hall stock count, so Machine Hall stock was not changed.",
+            "success",
+        )
+    else:
+        flash(
+            f"Record deleted: {result['kg']:,.3f} kg{rolls} of {result['name']} taken off In Hall "
+            "and put back on Machine Hall.",
+            "success",
+        )
+    return redirect(back)
 
 
 @materials_bp.route("/machine-usage/<int:movement_id>/delete", methods=["POST"])

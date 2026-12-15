@@ -186,15 +186,16 @@ def _materials() -> list[dict]:
         .all()
     ):
         transfer = mv.movement_type == HallStockMovement.TYPE_TRANSFER
+        back = mv.movement_type == HallStockMovement.TYPE_RETURN
         name = " ".join(x for x in (mv.material_name, mv.size) if x)
         items.append(
             _item(
-                "move" if transfer else "out",
-                "Sent to Machine Hall" if transfer else "Used in Machine Hall",
+                "move" if transfer or back else "out",
+                "Sent to Machine Hall" if transfer else ("Back to In Hall" if back else "Used in Machine Hall"),
                 f"{name} · {_num(mv.gross_kg, 2)} kg",
                 mv.movement_date,
                 _key(mv.movement_date, mv.created_at, mv.id),
-                _url("materials.machine_hall_stock" if not transfer else "materials.in_hall_stock"),
+                _url("materials.in_hall_stock" if transfer or back else "materials.machine_hall_stock"),
                 tone="ink",
             )
         )
