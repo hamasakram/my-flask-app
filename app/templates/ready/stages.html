@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Stages — Ready Material{% endblock %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{% include "ready/_styles.html" %}
+{% set can_edit = current_user.can_edit() %}
+<div class="page-header gk-head">
+    <div>
+        <span class="gk-eyebrow">Ready Material</span>
+        <h1>Stages</h1>
+        <p class="page-subtitle">The order here is the order on the list and in the PDF. "&rarr; next stage" on an item moves it one step down this list.</p>
+    </div>
+    <div class="page-header-actions header-actions">
+        <a href="{{ url_for('ready.dashboard') }}" class="btn btn-secondary">Back to the list</a>
+    </div>
+</div>
+
+<section class="card">
+    <h2>Stages <span class="gk-count">{{ groups|length }}</span></h2>
+    <div class="rm-stage-list">
+        {% for g in groups %}
+        <div class="rm-stage-row">
+            <span class="rm-stage-no" aria-hidden="true">{{ loop.index }}</span>
+            {% if can_edit %}
+            <form method="POST" class="rm-rename">
+                <input type="hidden" name="action" value="rename">
+                <input type="hidden" name="stage_id" value="{{ g.stage.id }}">
+                <input type="text" name="name" value="{{ g.stage.name }}" maxlength="80" aria-label="Stage name" required>
+                <button type="submit" class="rm-act">Rename</button>
+            </form>
+            {% else %}
+            <strong>{{ g.stage.name }}</strong>
+            {% endif %}
+            <span class="rm-stage-meta">{{ g.count }} item{{ '' if g.count == 1 else 's' }} · {{ g.kg|rkg }} kg</span>
+            {% if can_edit %}
+            <div class="rm-order">
+                {% if not loop.first %}
+                <form method="POST"><input type="hidden" name="action" value="up"><input type="hidden" name="stage_id" value="{{ g.stage.id }}"><button type="submit" class="rm-act" aria-label="Move {{ g.stage.name }} up">&uarr;</button></form>
+                {% endif %}
+                {% if not loop.last %}
+                <form method="POST"><input type="hidden" name="action" value="down"><input type="hidden" name="stage_id" value="{{ g.stage.id }}"><button type="submit" class="rm-act" aria-label="Move {{ g.stage.name }} down">&darr;</button></form>
+                {% endif %}
+                {% if not g.count %}
+                <form method="POST" onsubmit="return confirm({{ ('Delete the stage ' ~ g.stage.name ~ '?')|tojson|forceescape }});"><input type="hidden" name="action" value="delete"><input type="hidden" name="stage_id" value="{{ g.stage.id }}"><button type="submit" class="rm-act rm-act-del">Delete</button></form>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <p class="rm-empty">No stages yet.</p>
+        {% endfor %}
+    </div>
+    {% if can_edit %}<p class="field-note">A stage can be deleted once it has no items.</p>{% endif %}
+</section>
+
+{% if can_edit %}
+<section class="card highlight-card gk-form-card">
+    <h2>Add a stage</h2>
+    <form method="POST" class="form-grid">
+        <input type="hidden" name="action" value="add">
+        <div class="form-group">
+            <label for="new_stage">Stage name</label>
+            <input type="text" id="new_stage" name="name" maxlength="80" placeholder="e.g. 3 Layer" required>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Add stage</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -857,6 +857,15 @@ def ensure_schema():
         db.session.rollback()
         logging.getLogger(__name__).exception("Rana Enterprises account setup failed")
 
+    # Ready Material module: default stages and (once) the owner's list of 15 Dec 2026.
+    try:
+        from app.services.ready_material import ensure_ready_material
+
+        ensure_ready_material()
+    except Exception:  # noqa: BLE001 - logged, app keeps booting
+        db.session.rollback()
+        logging.getLogger(__name__).exception("Ready Material setup failed")
+
     blob_type = "BYTEA" if db.engine.dialect.name == "postgresql" else "BLOB"
     _add_column_if_missing("sh_payment_screenshots", "screenshot_data", blob_type)
     _add_column_if_missing("sh_payment_screenshots", "screenshot_mimetype", "VARCHAR(100)")

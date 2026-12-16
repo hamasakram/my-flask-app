@@ -1,0 +1,146 @@
+<script>
+(function () {
+    'use strict';
+    var fmtKg = function (v) { return (Math.round(v * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }); };
+    var KG_TAIL = /\s*(k\.?g\.?s?|kgs?)\.?$/i;
+    // Same reading as app/services/ready_material.py (_ITEM_LINE / parse_kg).
+    var ITEM_LINE = /^(.*?)[\s:=\-–,]*(\d[\d,]*(?:\.\d+)?)\s*(?:k\.?g\.?s?|kgs?)?\.?\s*$/i;
+    var toKg = function (raw) {
+        var text = String(raw || '').trim().replace(/,/g, '').replace(KG_TAIL, '');
+        if (!text || !/^\d*\.?\d+$/.test(text)) return NaN;
+        return parseFloat(text);
+    };
+
+    // ---- tabs: one by one / paste a list
+    var tabs = document.querySelectorAll('[data-rm-tab]');
+    function showTab(name, focus) {
+        Array.prototype.forEach.call(tabs, function (tab) {
+            var on = tab.getAttribute('data-rm-tab') === name;
+            tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            var panel = document.getElementById(tab.getAttribute('aria-controls'));
+            if (panel) panel.hidden = !on;
+        });
+        if (focus) {
+            var first = document.querySelector(name === 'paste' ? '[data-rm-paste]' : '[data-rm-lines] input[name="item_name"]');
+            if (first) first.focus({ preventScroll: true });
+        }
+    }
+    Array.prototype.forEach.call(tabs, function (tab) {
+        tab.addEventListener('click', function () { showTab(tab.getAttribute('data-rm-tab'), true); });
+    });
+
+    // "+ Add items" / "add items" on an empty stage: open the form (with that stage picked)
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rm-jump], [data-rm-stage]'), function (link) {
+        link.addEventListener('click', function () {
+            var stage = link.getAttribute('data-rm-stage');
+            showTab('lines', false);
+            if (stage) {
+                var select = document.getElementById('rm_stage');
+                if (select) { select.value = stage; select.dispatchEvent(new Event('change')); }
+            }
+            setTimeout(function () {
+                var first = document.querySelector('[data-rm-lines] input[name="item_name"]');
+                if (first) first.focus({ preventScroll: true });
+            }, 350);
+        });
+    });
+
+    // ---- one by one: lines
+    var list = document.querySelector('[data-rm-lines]');
+    if (list) {
+        var total = document.querySelector('[data-rm-total]');
+        var sync = function () {
+            var rows = list.querySelectorAll('[data-rm-line]');
+            var count = 0, kg = 0, bad = 0;
+            Array.prototype.forEach.call(rows, function (row, i) {
+                row.querySelector('[data-rm-no]').textContent = i + 1;
+                row.querySelector('[data-rm-remove]').hidden = rows.length < 2;
+                var name = row.querySelector('[name="item_name"]').value.trim();
+                var raw = row.querySelector('[name="item_kg"]').value.trim();
+                if (!name && !raw) return;
+                var v = toKg(raw);
+                if (isNaN(v) || v <= 0) { bad += 1; return; }
+                count += 1; kg += v;
+            });
+            total.textContent = count ? count + ' item' + (count === 1 ? '' : 's') + ' · ' + fmtKg(kg) + ' kg' + (bad ? ' · ' + bad + ' line' + (bad === 1 ? '' : 's') + ' without a KG' : '') : (bad ? 'Type the KG for each item' : '');
+        };
+        var addLine = function (focus) {
+            var rows = list.querySelectorAll('[data-rm-line]');
+            var row = rows[rows.length - 1].cloneNode(true);
+            row.querySelectorAll('input').forEach(function (input) { input.value = ''; });
+            row.classList.add('is-new');
+            list.appendChild(row);
+            sync();
+            if (focus) row.querySelector('[name="item_name"]').focus();
+            return row;
+        };
+        document.querySelector('[data-rm-add]').addEventListener('click', function () { addLine(true); });
+        list.addEventListener('click', function (event) {
+            var btn = event.target.closest('[data-rm-remove]');
+            if (!btn || list.querySelectorAll('[data-rm-line]').length < 2) return;
+            btn.closest('[data-rm-line]').remove();
+            sync();
+        });
+        list.addEventListener('input', sync);
+        // Enter in a KG box starts the next line (like writing the list by hand).
+        list.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' || event.target.name !== 'item_kg') return;
+            event.preventDefault();
+            var row = event.target.closest('[data-rm-line]');
+            var next = row.nextElementSibling;
+            if (next) next.querySelector('[name="item_name"]').focus();
+            else addLine(true);
+        });
+        sync();
+    }
+
+    // ---- paste a list: live preview (same rules as the server)
+    var area = document.querySelector('[data-rm-paste]');
+    var preview = document.querySelector('[data-rm-preview]');
+    if (area && preview) {
+        var known = [];
+        try { known = JSON.parse(document.getElementById('rm-stage-names').textContent).map(function (n) { return n.toLowerCase(); }); } catch (e) { known = []; }
+        var defaultSelect = document.getElementById('rm_paste_stage');
+        var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+        var render = function () {
+            var text = area.value;
+            if (!text.trim()) { preview.innerHTML = ''; return; }
+            var stage = defaultSelect && defaultSelect.value ? defaultSelect.options[defaultSelect.selectedIndex].text : null;
+            var groups = [], byName = {}, problems = [], count = 0, kg = 0;
+            text.split(/\r?\n/).forEach(function (raw, i) {
+                var line = raw.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[\s•*\-–·]+|[\s•*\-–·]+$/g, '');
+                if (!line) return;
+                if (line.slice(-1) === ':') { stage = line.slice(0, -1).replace(/\s+/g, ' ').trim(); return; }
+                var m = ITEM_LINE.exec(line);
+                if (!m) { problems.push('line ' + (i + 1) + ' ("' + line.slice(0, 40) + '")'); return; }
+                if (!stage) { problems.push('line ' + (i + 1) + ': no stage — add a heading like "Print:" above it'); return; }
+                var v = toKg(m[2]);
+                if (isNaN(v) || v <= 0) { problems.push('line ' + (i + 1)); return; }
+                var key = stage.toLowerCase();
+                if (!byName[key]) { byName[key] = { name: stage, items: [], kg: 0 }; groups.push(byName[key]); }
+                byName[key].items.push({ name: m[1].replace(/^[\s:\-–,]+|[\s:\-–,]+$/g, ''), kg: v });
+                byName[key].kg += v;
+                count += 1; kg += v;
+            });
+            var html = '';
+            if (problems.length) {
+                html += '<p class="rm-preview-sum is-bad">Can\u2019t read ' + esc(problems.slice(0, 6).join('; ')) + (problems.length > 6 ? ' …' : '') + '</p>';
+            } else {
+                html += '<p class="rm-preview-sum">Ready to add: ' + count + ' item' + (count === 1 ? '' : 's') + ' · ' + fmtKg(kg) + ' kg in ' + groups.length + ' stage' + (groups.length === 1 ? '' : 's') + '</p>';
+            }
+            html += '<div class="rm-preview-grid">';
+            groups.forEach(function (g) {
+                var fresh = known.indexOf(g.name.toLowerCase()) === -1;
+                html += '<div><h3>' + esc(g.name) + ' <em>' + fmtKg(g.kg) + ' kg</em>' + (fresh ? '<span class="is-new-stage">new stage</span>' : '') + '</h3><ol>';
+                g.items.forEach(function (it) { html += '<li>' + (it.name ? esc(it.name) : '<span class="rm-muted">(no name)</span>') + ' — <b>' + fmtKg(it.kg) + ' kg</b></li>'; });
+                html += '</ol></div>';
+            });
+            html += '</div>';
+            preview.innerHTML = html;
+        };
+        area.addEventListener('input', render);
+        if (defaultSelect) defaultSelect.addEventListener('change', render);
+        render();
+    }
+})();
+</script>

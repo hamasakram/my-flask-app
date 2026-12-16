@@ -1942,3 +1942,45 @@ class AccountPayment(db.Model):
     @property
     def has_proof(self) -> bool:
         return bool(self.screenshot_filename)
+
+
+class ReadyStage(db.Model):
+    """Ready Material module: a stage the material is at (Print, 2 Layer, Ready Maal, After Slitting…)."""
+
+    __tablename__ = "ready_stages"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(80), unique=True, nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    items = db.relationship(
+        "ReadyItem",
+        back_populates="stage",
+        order_by="(ReadyItem.position, ReadyItem.id)",
+    )
+
+
+class ReadyItem(db.Model):
+    """One line of ready material: a name (job / product, may be blank) and its KG at a stage."""
+
+    __tablename__ = "ready_items"
+
+    id = db.Column(db.Integer, primary_key=True)
+    stage_id = db.Column(db.Integer, db.ForeignKey("ready_stages.id"), nullable=False, index=True)
+    name = db.Column(db.String(150), nullable=False, default="")
+    kg = db.Column(db.Float, nullable=False)
+    entry_date = db.Column(db.Date, nullable=False)
+    notes = db.Column(db.String(255))
+    # Order inside a stage: new and moved-in items go to the end.
+    position = db.Column(db.Integer, nullable=False, default=0)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    stage = db.relationship("ReadyStage", back_populates="items")
+    created_by = db.relationship("User", foreign_keys=[created_by_id])
+
+    @property
+    def label(self) -> str:
+        return self.name or "(no name)"

@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Ready Material{% endblock %}
+{% import "shared/_folio_dash.html" as fd with context %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{{ fd.styles() }}
+{% include "ready/_styles.html" %}
+{% set can_edit = current_user.can_edit() %}
+{% set can_browse = not current_user.is_dashboard_only() %}
+{% set note_colors = ['cream', 'peach', 'mint', 'lilac', 'blush', 'rose'] %}
+
+{% call fd.head('Ready Material', 'Material ready at each stage · ' ~ totals.count ~ ' item' ~ ('' if totals.count == 1 else 's') ~ ' · ' ~ (totals.kg|rkg) ~ ' kg in all', 'ready', 'gk-head') %}
+    <div class="header-actions">
+        {% if can_edit %}<a href="#ready-add" class="btn btn-primary" data-rm-jump>+ Add items</a>{% endif %}
+        {% if can_browse %}<a href="{{ url_for('ready.pdf') }}" class="btn btn-secondary" target="_blank">PDF</a>{% endif %}
+    </div>
+{% endcall %}
+
+{% if groups %}
+{% call fd.board('Ready material by stage') %}
+    {% for g in groups[:6] %}
+    {{ fd.note(note_colors[loop.index0 % 6], g.stage.name, (g.kg|rkg) ~ ' kg',
+               g.count ~ ' item' ~ ('' if g.count == 1 else 's'), '#stage-' ~ g.stage.id, 'List') }}
+    {% endfor %}
+{% endcall %}
+{% endif %}
+
+{# ---------------------------------------------------------------- stages and their items #}
+<div class="rm-stages">
+{% for g in groups %}
+{% set nxt = next_stage.get(g.stage.id) %}
+<section class="card rm-stage" id="stage-{{ g.stage.id }}" aria-labelledby="stage-title-{{ g.stage.id }}">
+    <div class="rm-stage-head">
+        <span class="rm-stage-no" aria-hidden="true">{{ loop.index }}</span>
+        <div class="rm-stage-title">
+            <h2 id="stage-title-{{ g.stage.id }}">{{ g.stage.name }}</h2>
+            <span class="rm-stage-sub">{{ g.count }} item{{ '' if g.count == 1 else 's' }}</span>
+        </div>
+        <strong class="rm-stage-kg">{{ g.kg|rkg }}<small> kg</small></strong>
+        {% if can_browse and g.count %}<a class="btn btn-sm btn-secondary rm-stage-pdf" href="{{ url_for('ready.pdf', stage=g.stage.id) }}" target="_blank" aria-label="PDF of {{ g.stage.name }}">PDF</a>{% endif %}
+    </div>
+    {% if g['items'] %}
+    <div class="table-scroll">
+        <table class="data-table rm-table">
+            <thead>
+                <tr>
+                    <th class="rm-col-no">#</th>
+                    <th>Item</th>
+                    <th class="num">KG</th>
+                    <th class="rm-col-date">Added</th>
+                    {% if can_edit %}<th class="rm-col-act"><span class="sr-only">Actions</span></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in g['items'] %}
+                <tr>
+                    <td class="rm-col-no">{{ loop.index }}</td>
+                    <td class="rm-name">
+                        {% if it.name %}<strong>{{ it.name }}</strong>{% else %}<span class="rm-muted">(no name)</span>{% endif %}
+                        {% if it.notes %}<small>{{ it.notes }}</small>{% endif %}
+                    </td>
+                    <td class="num rm-kg">{{ it.kg|rkg }}<small> kg</small></td>
+                    <td class="rm-col-date">{{ it.entry_date.strftime('%d-%m-%Y') }}</td>
+                    {% if can_edit %}
+                    <td class="rm-col-act">
+                        <div class="rm-actions">
+                            {% if nxt %}
+                            <form method="POST" action="{{ url_for('ready.move_item', item_id=it.id) }}" class="inline-action-form">
+                                <input type="hidden" name="stage_id" value="{{ nxt.id }}">
+                                <button type="submit" class="rm-act rm-act-next" title="Move to {{ nxt.name }}">&rarr; {{ nxt.name }}</button>
+                            </form>
+                            {% endif %}
+                            <a class="rm-act" href="{{ url_for('ready.edit_item', item_id=it.id) }}">Edit</a>
+                            <form method="POST" action="{{ url_for('ready.delete_item', item_id=it.id) }}" class="inline-action-form"
+                                  onsubmit="return confirm({{ ('Delete ' ~ it.label ~ ' (' ~ (it.kg|rkg) ~ ' kg) from ' ~ g.stage.name ~ '?')|tojson|forceescape }});">
+                                <button type="submit" class="rm-act rm-act-del">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td class="rm-col-no"></td>
+                    <td>Total · {{ g.count }} item{{ '' if g.count == 1 else 's' }}</td>
+                    <td class="num">{{ g.kg|rkg }}<small> kg</small></td>
+                    <td class="rm-col-date"></td>
+                    {% if can_edit %}<td class="rm-col-act"></td>{% endif %}
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {% else %}
+    <p class="rm-empty">Nothing at this stage{% if can_edit %} — <a href="#ready-add" data-rm-stage="{{ g.stage.id }}">add items</a>{% endif %}.</p>
+    {% endif %}
+</section>
+{% else %}
+<section class="card"><p class="rm-empty">No stages yet{% if can_browse %} — <a href="{{ url_for('ready.stages') }}">add a stage</a>{% endif %}.</p></section>
+{% endfor %}
+</div>
+
+{% if totals.count %}
+<div class="card rm-grand" role="group" aria-label="All stages">
+    <span>All stages</span>
+    <strong>{{ totals.kg|rkg }}<small> kg</small></strong>
+    <span class="rm-muted">{{ totals.count }} item{{ '' if totals.count == 1 else 's' }} in {{ totals.stages }} stage{{ '' if totals.stages == 1 else 's' }}</span>
+</div>
+{% endif %}
+
+{# ---------------------------------------------------------------- add items #}
+{% if can_edit and stages %}
+{% set p = posted %}
+<section class="card highlight-card gk-form-card rm-add" id="ready-add" aria-labelledby="rm-add-title">
+    <div class="rm-add-head">
+        <h2 id="rm-add-title">Add items</h2>
+        <div class="rm-tabs" role="tablist" aria-label="How to add">
+            <button type="button" role="tab" class="rm-tab" data-rm-tab="lines" aria-selected="{{ 'true' if open_tab != 'paste' else 'false' }}" aria-controls="rm-lines-form">One by one</button>
+            <button type="button" role="tab" class="rm-tab" data-rm-tab="paste" aria-selected="{{ 'true' if open_tab == 'paste' else 'false' }}" aria-controls="rm-paste-form">Paste a list</button>
+        </div>
+    </div>
+
+    <form method="POST" class="form-grid rm-form" id="rm-lines-form" role="tabpanel" {% if open_tab == 'paste' %}hidden{% endif %}>
+        <input type="hidden" name="action" value="add">
+        <div class="form-group">
+            <label for="rm_stage">Stage</label>
+            <select id="rm_stage" name="stage_id" required>
+                {% for s in stages %}<option value="{{ s.id }}" {% if p.stage_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="rm_date">Date</label>
+            <input type="date" id="rm_date" name="entry_date" value="{{ p.entry_date or today.isoformat() }}" required>
+        </div>
+        <div class="form-group full-width">
+            <div class="rm-lines" data-rm-lines>
+                {% set rows = p.lines if p.lines else [('', '')] %}
+                {% for name, kg in rows %}
+                <div class="rm-line" data-rm-line>
+                    <span class="rm-line-no" data-rm-no>{{ loop.index }}</span>
+                    <input type="text" name="item_name" value="{{ name }}" maxlength="150" placeholder="Item / job name, e.g. Rajni Thelli" aria-label="Item name" autocomplete="off">
+                    <span class="rm-kg-field"><input type="text" name="item_kg" value="{{ kg }}" inputmode="decimal" placeholder="KG" aria-label="KG" autocomplete="off"><span aria-hidden="true">kg</span></span>
+                    <button type="button" class="rm-act rm-act-del" data-rm-remove aria-label="Remove this line">Remove</button>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="rm-lines-foot">
+                <button type="button" class="btn btn-secondary btn-sm" data-rm-add>+ Add another item</button>
+                <span class="rm-live" data-rm-total aria-live="polite"></span>
+            </div>
+            <small class="field-note">The name can be left empty (e.g. "After Slitting 54 kg"). Empty lines are skipped.</small>
+        </div>
+        <div class="form-group full-width">
+            <label for="rm_notes">Notes <span class="field-hint">(optional, for every item above)</span></label>
+            <input type="text" id="rm_notes" name="notes" value="{{ p.notes or '' }}" maxlength="255">
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save items</button>
+        </div>
+    </form>
+
+    <form method="POST" class="form-grid rm-form" id="rm-paste-form" role="tabpanel" {% if open_tab != 'paste' %}hidden{% endif %}>
+        <input type="hidden" name="action" value="paste">
+        <div class="form-group full-width">
+            <label for="rm_list">Your list</label>
+            <textarea id="rm_list" name="list_text" rows="12" spellcheck="false" data-rm-paste
+                      placeholder="Print:&#10;Rajni Thelli 34kg&#10;Miska 20kg&#10;&#10;2 Layer:&#10;Achaar 56.3kg&#10;&#10;After Slitting:&#10;54kg">{{ p.list_text or '' }}</textarea>
+            <small class="field-note">One item per line: name, then KG ("kg" is optional). A line ending in <strong>:</strong> such as <em>Print:</em> starts a stage; a stage that doesn't exist yet is added.</small>
+        </div>
+        <div class="form-group">
+            <label for="rm_paste_stage">Stage for lines before the first heading</label>
+            <select id="rm_paste_stage" name="stage_id">
+                <option value="">— use the headings in the list —</option>
+                {% for s in stages %}<option value="{{ s.id }}" {% if p.stage_id == s.id and open_tab == 'paste' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="rm_paste_date">Date</label>
+            <input type="date" id="rm_paste_date" name="entry_date" value="{{ p.entry_date or today.isoformat() }}" required>
+        </div>
+        <div class="form-group full-width">
+            <div class="rm-preview" data-rm-preview aria-live="polite"></div>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Add the list</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<div class="lq-row is-single">
+    {{ fd.stack(lq_activity('ready'), False, None) }}
+</div>
+
+<script type="application/json" id="rm-stage-names">{{ stages|map(attribute='name')|list|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+{% include "ready/_script.html" %}
+{% endblock %}

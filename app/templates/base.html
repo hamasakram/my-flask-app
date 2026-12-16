@@ -180,6 +180,14 @@
             <li><a href="{{ url_for('rana.purchases_pdf') }}" target="_blank">Purchases PDF</a></li>
             <li><a href="{{ url_for('rana.ledger_pdf') }}" target="_blank">Account Statement PDF</a></li>
             {% endif %}
+            {% elif active_module == 'ready' %}
+            <li><a href="{{ url_for('ready.dashboard') }}" class="{% if request.endpoint == 'ready.dashboard' %}active{% endif %}">Ready Material</a></li>
+            {% if current_user.is_authenticated and not current_user.is_dashboard_only() %}
+            {% if current_user.can_edit() %}<li><a href="{{ url_for('ready.dashboard') }}#ready-add">Add Items</a></li>{% endif %}
+            <li><a href="{{ url_for('ready.stages') }}" class="{% if request.endpoint == 'ready.stages' %}active{% endif %}">Stages</a></li>
+            <li class="nav-section">Reports</li>
+            <li><a href="{{ url_for('ready.pdf') }}" target="_blank">Ready Material PDF</a></li>
+            {% endif %}
             {% endif %}
             {% if current_user.is_admin() %}
             <li class="nav-section">Admin</li>
@@ -227,7 +235,7 @@
                 <option value="{{ mod.url }}" {% if mod.active %}selected{% endif %}>{{ mod.label }}</option>
                 {% endfor %}
             </select>
-            {% if current_user.is_authenticated and not current_user.is_dashboard_only() and active_module not in ('home_ledger', 'bank_ledger', 'jobs', 'rana') %}
+            {% if current_user.is_authenticated and not current_user.is_dashboard_only() and active_module not in ('home_ledger', 'bank_ledger', 'jobs', 'rana', 'ready') %}
             <a href="{{ url_for('pdf.builder', module=active_module) }}" class="btn btn-sm btn-primary">Generate PDF</a>
             {% endif %}
             <span class="folio-user" title="{{ current_user.username }} ({{ current_user.role }})">

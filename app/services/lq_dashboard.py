@@ -17,6 +17,7 @@ from flask import current_app, url_for
 from sqlalchemy import func
 
 from app.models import (
+    ReadyItem,
     AccountPayment,
     AccountPurchase,
     BankLedgerEntry,
@@ -379,6 +380,25 @@ def _bank() -> list[dict]:
     return items
 
 
+def _ready() -> list[dict]:
+    from app.services.ready_material import fmt_kg
+
+    items = []
+    for it in ReadyItem.query.order_by(ReadyItem.created_at.desc(), ReadyItem.id.desc()).limit(LIMIT).all():
+        items.append(
+            _item(
+                "box",
+                it.stage.name if it.stage else "Ready material",
+                f"{it.label} · {fmt_kg(it.kg)} kg",
+                it.entry_date,
+                _key(it.entry_date, it.created_at, it.id),
+                _url("ready.dashboard"),
+                tone="ink",
+            )
+        )
+    return items
+
+
 def _rana() -> list[dict]:
     from app.services.rana_account import fmt_kg, get_account
 
@@ -434,6 +454,7 @@ _SOURCES = {
     "home_ledger": _home,
     "bank_ledger": _bank,
     "rana": _rana,
+    "ready": _ready,
 }
 
 
@@ -554,6 +575,8 @@ _ORBIT = {
              ("To purchase", "jobs.purchase_list", "cart")],
     "rana": [("Purchase", "rana.purchases", "cart"), ("Payment", "rana.payments", "money"),
              ("Ledger", "rana.ledger", "invoice")],
+    "ready": [("Add items", "ready.dashboard", "plus"), ("Stages", "ready.stages", "box"),
+              ("PDF", "ready.pdf", "invoice")],
 }
 
 

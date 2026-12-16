@@ -15,6 +15,7 @@ MODULE_HOME_LEDGER = "home_ledger"
 MODULE_BANK_LEDGER = "bank_ledger"
 MODULE_JOBS = "jobs"
 MODULE_RANA = "rana"
+MODULE_READY = "ready"
 
 SESSION_KEY = "stock_module"
 
@@ -28,6 +29,7 @@ ALL_MODULES = (
     MODULE_BANK_LEDGER,
     MODULE_JOBS,
     MODULE_RANA,
+    MODULE_READY,
 )
 
 MODULE_LABELS = {
@@ -40,6 +42,7 @@ MODULE_LABELS = {
     MODULE_BANK_LEDGER: "Bank Ledger",
     MODULE_JOBS: "Job Planning",
     MODULE_RANA: "Rana Enterprises",
+    MODULE_READY: "Ready Material",
 }
 
 MODULE_DASHBOARD_ENDPOINTS = {
@@ -52,6 +55,7 @@ MODULE_DASHBOARD_ENDPOINTS = {
     MODULE_BANK_LEDGER: "bank_ledger.dashboard",
     MODULE_JOBS: "jobs.dashboard",
     MODULE_RANA: "rana.dashboard",
+    MODULE_READY: "ready.dashboard",
 }
 
 MATERIAL_CATEGORIES = ("PET", "METALIZE", "LD")

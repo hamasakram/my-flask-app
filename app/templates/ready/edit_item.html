@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Edit — Ready Material{% endblock %}
+{% block content %}
+{% include "shared/_glass_kit.html" %}
+{% include "ready/_styles.html" %}
+<div class="page-header gk-head">
+    <div>
+        <span class="gk-eyebrow">Ready Material</span>
+        <h1>Edit {{ item.label }}</h1>
+        <p class="page-subtitle">{{ item.stage.name }} · {{ item.kg|rkg }} kg · added {{ item.entry_date.strftime('%d-%m-%Y') }}</p>
+    </div>
+    <div class="page-header-actions header-actions">
+        <a href="{{ url_for('ready.dashboard') }}#stage-{{ item.stage_id }}" class="btn btn-secondary">Back to the list</a>
+    </div>
+</div>
+
+<div class="card highlight-card gk-form-card">
+    <h2>Item</h2>
+    <form method="POST" class="form-grid">
+        <div class="form-group">
+            <label for="name">Item / job name <span class="field-hint">(optional)</span></label>
+            <input type="text" id="name" name="name" value="{{ item.name }}" maxlength="150" autocomplete="off">
+        </div>
+        <div class="form-group">
+            <label for="kg">KG</label>
+            <input type="text" id="kg" name="kg" value="{{ item.kg|rkg|replace(',', '') }}" inputmode="decimal" required>
+        </div>
+        <div class="form-group">
+            <label for="stage_id">Stage</label>
+            <select id="stage_id" name="stage_id" required>
+                {% for s in stages %}<option value="{{ s.id }}" {% if s.id == item.stage_id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select>
+            <small class="field-note">Changing the stage moves the item to the end of that stage's list.</small>
+        </div>
+        <div class="form-group">
+            <label for="entry_date">Date added</label>
+            <input type="date" id="entry_date" name="entry_date" value="{{ item.entry_date.isoformat() }}" required>
+        </div>
+        <div class="form-group full-width">
+            <label for="notes">Notes <span class="field-hint">(optional)</span></label>
+            <input type="text" id="notes" name="notes" value="{{ item.notes or '' }}" maxlength="255">
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <a href="{{ url_for('ready.dashboard') }}#stage-{{ item.stage_id }}" class="btn btn-secondary">Cancel</a>
+        </div>
+    </form>
+    <form method="POST" action="{{ url_for('ready.delete_item', item_id=item.id) }}" class="rm-edit-delete"
+          onsubmit="return confirm({{ ('Delete ' ~ item.label ~ ' (' ~ (item.kg|rkg) ~ ' kg) from ' ~ item.stage.name ~ '?')|tojson|forceescape }});">
+        <button type="submit" class="rm-act rm-act-del">Delete this item</button>
+    </form>
+</div>
+<style>.rm-edit-delete { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px dashed rgba(122, 32, 48, 0.2); }</style>
+{% endblock %}
